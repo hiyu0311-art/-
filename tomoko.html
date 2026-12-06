@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="智子の家計簿" />
+  <meta name="theme-color" content="#e15b7c" />
+  <title>智子の家計簿</title>
+
+  <!-- ホーム画面追加用の専用アイコン（起動時に高解像度PNGを自動セット） -->
+  <link id="apple-icon" rel="apple-touch-icon" sizes="180x180" href="" />
+  <link id="favicon-icon" rel="icon" type="image/png" href="" />
+
+  <style>
+    :root {
+      --primary: #e15b7c;
+      --primary-dark: #c44162;
+      --primary-light: #fff0f4;
+      --accent: #f48fb1;
+      --bg: #faf7f8;
+      --card: #ffffff;
+      --text: #2d2427;
+      --subtext: #7a6b70;
+      --border: #eddde2;
+      --danger: #d93848;
+      --success: #2e8b57;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 90px;
+    }
+
+    /* ヘッダー */
+    header {
+      background: linear-gradient(135deg, #e15b7c 0%, #ee7a95 100%);
+      color: #fff;
+      padding: 16px 18px 18px;
+      border-bottom-left-radius: 22px;
+      border-bottom-right-radius: 22px;
+      box-shadow: 0 4px 14px rgba(225, 91, 124, 0.25);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .app-title {
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-badge {
+      font-size: 11px;
+      background: rgba(255, 255, 255, 0.22);
+      padding: 4px 10px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ffd166;
+    }
+    .status-dot.ready { background: #6ee7b7; }
+
+    .month-summary {
+      margin-top: 12px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .month-label {
+      font-size: 13px;
+      opacity: 0.95;
+    }
+
+    .month-amount {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+
+    /* メインコンテナ */
+    main {
+      max-width: 540px;
+      margin: 0 auto;
+      padding: 14px;
+    }
+
+    /* 4タブ切替 */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: #f0e4e8;
+      padding: 4px;
+      border-radius: 14px;
+      margin-bottom: 14px;
+      gap: 2px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 9px 4px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--subtext);
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+
+    .tab-btn.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: 0 2px 10px rgba(45, 36, 39, 0.04);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    /* カメラボタンエリア */
+    .camera-box {
+      border: 2px dashed #e9b8c5;
+      background: var(--primary-light);
+      border-radius: 16px;
+      padding: 22px 16px;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .camera-icon {
+      font-size: 36px;
+      margin-bottom: 6px;
+    }
+
+    .camera-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--primary-dark);
+    }
+
+    .camera-sub {
+      font-size: 12px;
+      color: var(--subtext);
+      margin-top: 4px;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 13px 14px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.1s, opacity 0.15s;
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      width: 100%;
+      box-shadow: 0 4px 12px rgba(225, 91, 124, 0.28);
+    }
+
+    .btn-outline {
+      background: #fff;
+      color: var(--primary);
+      border: 1.5px solid var(--primary);
+    }
+
+    .btn-ghost {
+      background: #f4ecef;
+      color: var(--text);
+      font-size: 13px;
+      padding: 8px 12px;
+    }
+
+    .btn-danger {
+      background: #fff0f1;
+      color: var(--danger);
+      border: 1px solid #f7c6cb;
+      font-size: 13px;
+      padding: 8px 12px;
+    }
+
+    /* フォーム要素 */
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--subtext);
+      margin-bottom: 5px;
+    }
+
+    input[type="date"],
+    input[type="month"],
+    input[type="text"],
+    input[type="number"],
+    select {
+      width: 100%;
+      padding: 11px 12px;
+      font-size: 16px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--primary);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    /* スマートチップ店名ピッカー */
+    .chip-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      max-height: 135px;
+      overflow-y: auto;
+      padding: 4px 0;
+    }
+
+    .chip {
+      background: #f7eef1;
+      color: var(--text);
+      border: 1px solid #ead5dc;
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .chip.selected {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    /* 解析アイテムカード */
+    .parsed-item {
+      background: #fff9fb;
+      border: 1.5px solid #f3d2dc;
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 10px;
+      position: relative;
+    }
+
+    .parsed-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--primary-dark);
+    }
+
+    /* 集計アコーディオン（大項目 -> 中項目） */
+    .acc-group {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-bottom: 8px;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .acc-major {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 13px 14px;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+      background: #fff9fb;
+      user-select: none;
+    }
+
+    .acc-major-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .acc-arrow {
+      display: inline-block;
+      font-size: 11px;
+      color: var(--primary);
+      transition: transform 0.2s;
+    }
+
+    .acc-group.open .acc-arrow {
+      transform: rotate(90deg);
+    }
+
+    .acc-minor-list {
+      display: none;
+      border-top: 1px solid var(--border);
+      background: #fff;
+      padding: 4px 14px;
+    }
+
+    .acc-group.open .acc-minor-list {
+      display: block;
+    }
+
+    .acc-minor-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 9px 4px 9px 18px;
+      font-size: 14px;
+      color: var(--subtext);
+      border-bottom: 1px dashed #f0e4e8;
+    }
+
+    .acc-minor-row:last-child {
+      border-bottom: none;
+    }
+
+    .acc-minor-row.has-val {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* 履歴リスト */
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 4px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .history-item:last-child { border-bottom: none; }
+
+    .h-meta {
+      font-size: 11px;
+      color: var(--subtext);
+    }
+
+    .h-shop {
+      font-size: 15px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .h-cat {
+      display: inline-block;
+      background: var(--primary-light);
+      color: var(--primary-dark);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-right: 4px;
+    }
+
+    .h-amount {
+      font-size: 16px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    /* ローディング・トースト */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(45, 36, 39, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      backdrop-filter: blur(2px);
+    }
+    .overlay.show { display: flex; }
+
+    .spinner-card {
+      background: #fff;
+      padding: 24px 28px;
+      border-radius: 18px;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+    }
+
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 4px solid #f7d6df;
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 12px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: #2d2427;
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+      transition: transform 0.25s ease;
+      z-index: 120;
+      white-space: nowrap;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* モーダル */
+    .modal-box {
+      background: #fff;
+      width: 92%;
+      max-width: 440px;
+      border-radius: 20px;
+      padding: 18px;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-top">
+    <div class="app-title">
+      <span>🌸</span>
+      <span>智子の家計簿</span>
+    </div>
+    <div class="status-badge">
+      <span id="statusDot" class="status-dot"></span>
+      <span id="statusText">接続中...</span>
+    </div>
+  </div>
+  <div class="month-summary">
+    <span class="month-label" id="currentYmLabel">今月の支出合計</span>
+    <span class="month-amount" id="monthTotalDisplay">¥0</span>
+  </div>
+</header>
+
+<main>
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('receipt', this)">📷 撮影</button>
+    <button class="tab-btn" onclick="switchTab('manual', this)">✏️ 手入力</button>
+    <button class="tab-btn" onclick="switchTab('summary', this)">📊 集計</button>
+    <button class="tab-btn" onclick="switchTab('history', this)">📋 履歴</button>
+  </div>
+
+  <!-- ① レシート撮影タブ -->
+  <section id="tab-receipt">
+    <div class="card">
+      <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleImageSelected(event)" />
+      <input type="file" id="albumInput" accept="image/*" class="hidden" onchange="handleImageSelected(event)" />
+
+      <div class="camera-box" onclick="triggerCamera()">
+        <div class="camera-icon">📸</div>
+        <div class="camera-title">レシートを撮影して自動入力</div>
+        <div class="camera-sub">大項目・中項目・店名（スマートチップ）を自動判定</div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="triggerCamera()">📷 カメラ起動</button>
+        <button class="btn btn-outline" onclick="document.getElementById('albumInput').click()">🖼 アルバムから選択</button>
+      </div>
+    </div>
+
+    <!-- 解析結果の確認・修正エリア -->
+    <div id="parsedResultCard" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <strong style="font-size:15px;">✨ 読み取り結果（修正できます）</strong>
+        <button class="btn btn-ghost" onclick="addParsedRow()">＋ 行を追加</button>
+      </div>
+
+      <div class="field">
+        <label>日付</label>
+        <input type="date" id="parsedDate" />
+      </div>
+
+      <div id="parsedItemsContainer"></div>
+
+      <button class="btn btn-primary" onclick="submitParsedItems()">✅ この内容でスプレッドシートに登録</button>
+    </div>
+  </section>
+
+  <!-- ② 手入力タブ -->
+  <section id="tab-manual" class="hidden">
+    <div class="card">
+      <div class="field">
+        <label>日付</label>
+        <input type="date" id="manualDate" />
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label>大項目</label>
+          <select id="manualMajor" onchange="updateMinorOptions('manualMajor', 'manualMinor')"></select>
+        </div>
+        <div class="field">
+          <label>中項目</label>
+          <select id="manualMinor"></select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>小項目（店名）※チップをタップまたは直接入力</label>
+        <input type="text" id="manualShop" placeholder="例：ライフ、セブンイレブン" oninput="highlightShopChips('manualChipWrap', this.value)" />
+        <div id="manualChipWrap" class="chip-wrap"></div>
+      </div>
+
+      <div class="field">
+        <label>支払金額（円）</label>
+        <input type="number" id="manualAmount" inputmode="numeric" placeholder="0" />
+      </div>
+
+      <button class="btn btn-primary" onclick="submitManualItem()">✅ 支出を登録する</button>
+    </div>
+  </section>
+
+  <!-- ③ 集計タブ（大項目タップで中項目がアコーディオン展開） -->
+  <section id="tab-summary" class="hidden">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:10px;">
+        <input type="month" id="summaryMonthPicker" onchange="loadSummaryData()" style="width:auto; padding:7px 10px; font-size:14px;" />
+        <div style="font-size:15px; font-weight:800; color:var(--primary-dark);" id="summaryGrandTotal">合計 ¥0</div>
+      </div>
+      <div style="font-size:12px; color:var(--subtext); margin-bottom:10px;">※ 大項目をタップすると中項目の内訳が開きます</div>
+      <div id="summaryAccordionContainer">
+        <div style="text-align:center; color:var(--subtext); padding:20px 0; font-size:13px;">読み込み中...</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ④ 履歴タブ -->
+  <section id="tab-history" class="hidden">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <strong style="font-size:15px;">直近の登録履歴（タップで編集・削除）</strong>
+        <button class="btn btn-ghost" onclick="loadRecentHistory()">🔄 更新</button>
+      </div>
+      <div id="historyList">
+        <div style="text-align:center; color:var(--subtext); padding:20px 0; font-size:13px;">読み込み中...</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- 編集モーダル -->
+<div id="editModal" class="overlay" onclick="if(event.target===this) closeEditModal()">
+  <div class="modal-box">
+    <div style="font-size:16px; font-weight:700; margin-bottom:12px;">明細の編集・削除</div>
+    <input type="hidden" id="editYm" />
+    <input type="hidden" id="editRowIndex" />
+
+    <div class="field">
+      <label>日付</label>
+      <input type="date" id="editDate" />
+    </div>
+    <div class="grid-2">
+      <div class="field">
+        <label>大項目</label>
+        <select id="editMajor" onchange="updateMinorOptions('editMajor', 'editMinor')"></select>
+      </div>
+      <div class="field">
+        <label>中項目</label>
+        <select id="editMinor"></select>
+      </div>
+    </div>
+    <div class="field">
+      <label>小項目（店名）</label>
+      <input type="text" id="editShop" />
+    </div>
+    <div class="field">
+      <label>支払金額（円）</label>
+      <input type="number" id="editAmount" inputmode="numeric" />
+    </div>
+
+    <div style="display:flex; gap:8px; margin-top:14px;">
+      <button class="btn btn-danger" onclick="deleteHistoryItem()">🗑 削除</button>
+      <button class="btn btn-ghost" style="flex:1;" onclick="closeEditModal()">キャンセル</button>
+      <button class="btn btn-primary" style="flex:2;" onclick="saveEditedItem()">保存する</button>
+    </div>
+  </div>
+</div>
+
+<!-- ローディング -->
+<div id="loadingOverlay" class="overlay">
+  <div class="spinner-card">
+    <div class="spinner"></div>
+    <div id="loadingText" style="font-weight:700; font-size:14px;">処理中...</div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+  // ▼ 新規デプロイした GAS のウェブアプリURL と トークン を設定してください
+  const GAS_URL = 'https://script.google.com/macros/s/xxxxx/exec';
+  const SECRET_TOKEN = 'tomoko-kakeibo-2026';
+
+  // スプレッドシート完全準拠のカテゴリマスタ（初期値・GASからも最新同期）
+  let CATEGORY_MASTER = {
+    '食費': ['内食', '外食', 'お菓子', '離乳食'],
+    '衣料費': ['美弥', '快人'],
+    '住居': ['共益・積立金', '修理'],
+    '生活用品費': ['雑貨', '家具', '寝具', '家電', '消耗品'],
+    '医療費': ['美弥', '快人', '智子'],
+    '衛生費': ['衛生消耗品', '治療・医薬品', '散髪'],
+    '交通費': ['電車・バス', 'ガソリン', '高速', '洗車', '駐車場'],
+    '教育費': ['美弥', '快人', '文房具'],
+    '娯楽費': ['施設使用料', 'DVD', '本', 'おもちゃ', '旅行代'],
+    '交際費': ['贈答品', '冠婚葬祭'],
+    'その他': ['写真', 'その他', 'NHK', 'ハガキ', '宅配']
+  };
+
+  let SHOP_LIST = [
+    'マクドナルド', 'すき家', 'なか卯', 'ガスト', '丸亀',
+    '京阪', 'ライフ', 'イオン',
+    'スギ薬局', 'マツキヨ', 'ダイコク',
+    'セブンイレブン', 'ファミリーマート', 'ローソン',
+    'まちおか', 'ダイソー', 'キャンドゥ', 'セリア',
+    '高槻', '無印良品', 'サーティワン', 'バースデイ', 'アマゾン',
+    'ひらぱー', '英会話', '知育教室', 'キッズデュオ', 'ダンス', '森塾'
+  ];
+
+  let parsedItemsState = [];
+
+  // 起動時初期化
+  window.addEventListener('DOMContentLoaded', () => {
+    generateAppIcons();
+    const today = getTodayString();
+    document.getElementById('manualDate').value = today;
+    document.getElementById('parsedDate').value = today;
+
+    populateMajorSelect('manualMajor');
+    updateMinorOptions('manualMajor', 'manualMinor');
+    populateMajorSelect('editMajor');
+    renderShopChips('manualChipWrap', 'manualShop');
+
+    // GAS ウォームアップ（ping）＆ マスタ・今月合計の取得
+    warmUpAndInit();
+  });
+
+  // Canvasで専用アプリアイコン（ローズコーラル＋お財布デザイン）を動的生成
+  function generateAppIcons() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+
+    const grad = ctx.createLinearGradient(0, 0, 512, 512);
+    grad.addColorStop(0, '#ee7a95');
+    grad.addColorStop(1, '#d6456b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    roundRect(ctx, 86, 116, 340, 280, 52);
+    ctx.fill();
+
+    ctx.fillStyle = '#fce4ec';
+    roundRect(ctx, 86, 116, 340, 96, 44);
+    ctx.fill();
+
+    ctx.fillStyle = '#f6bd60';
+    ctx.beginPath();
+    ctx.arc(256, 212, 26, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#c44162';
+    ctx.font = 'bold 110px "Hiragino Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('家計簿', 256, 315);
+
+    const dataUrl = canvas.toDataURL('image/png');
+    document.getElementById('apple-icon').href = dataUrl;
+    document.getElementById('favicon-icon').href = dataUrl;
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // ウォームアップ（ping）＆ 初期データ取得
+  async function warmUpAndInit() {
+    if (!GAS_URL || GAS_URL.includes('YOUR_NEW_GAS')) {
+      document.getElementById('statusText').textContent = 'URL未設定';
+      return;
+    }
+    try {
+      fetch(`${GAS_URL}?action=ping&token=${encodeURIComponent(SECRET_TOKEN)}`).catch(() => {});
+
+      const res = await fetch(`${GAS_URL}?action=init&token=${encodeURIComponent(SECRET_TOKEN)}`);
+      const json = await res.json();
+      if (json.status === 'ok') {
+        if (json.categories) CATEGORY_MASTER = json.categories;
+        if (json.shops && json.shops.length) {
+          SHOP_LIST = json.shops;
+          renderShopChips('manualChipWrap', 'manualShop');
+        }
+        document.getElementById('statusDot').classList.add('ready');
+        document.getElementById('statusText').textContent = '準備OK';
+      }
+      loadRecentHistory(true);
+    } catch (e) {
+      document.getElementById('statusText').textContent = 'オフライン';
+    }
+  }
+
+  // カメラ起動時に裏でGASを起こす（ウォームアップ）
+  function triggerCamera() {
+    if (GAS_URL && !GAS_URL.includes('YOUR_NEW_GAS')) {
+      fetch(`${GAS_URL}?action=ping&token=${encodeURIComponent(SECRET_TOKEN)}`).catch(() => {});
+    }
+    document.getElementById('cameraInput').click();
+  }
+
+  // タブ切り替え
+  function switchTab(name, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+
+    ['receipt', 'manual', 'summary', 'history'].forEach(t => {
+      document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== name);
+    });
+
+    if (name === 'history') {
+      loadRecentHistory();
+    }
+    if (name === 'summary') {
+      const picker = document.getElementById('summaryMonthPicker');
+      if (!picker.value) {
+        const now = new Date();
+        picker.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      }
+      loadSummaryData();
+    }
+  }
+
+  // 大項目→中項目の2段階アコーディオン取得・描画
+  async function loadSummaryData() {
+    const pickerVal = document.getElementById('summaryMonthPicker').value;
+    const ym = pickerVal ? pickerVal.replace('-', '') : getCurrentYearMonth();
+    const container = document.getElementById('summaryAccordionContainer');
+
+    try {
+      const res = await fetch(`${GAS_URL}?action=summary&ym=${ym}&token=${encodeURIComponent(SECRET_TOKEN)}`);
+      const json = await res.json();
+      if (json.status !== 'ok') return;
+
+      const { grandTotal, categories } = json.summary;
+      document.getElementById('summaryGrandTotal').textContent = `合計 ¥${Number(grandTotal || 0).toLocaleString()}`;
+
+      container.innerHTML = Object.entries(categories).map(([major, info]) => {
+        const minorRows = Object.entries(info.minors).map(([minor, val]) => `
+          <div class="acc-minor-row ${val > 0 ? 'has-val' : ''}">
+            <span>${escapeHtml(minor)}</span>
+            <span>¥${Number(val).toLocaleString()}</span>
+          </div>
+        `).join('');
+
+        return `
+          <div class="acc-group" onclick="this.classList.toggle('open')">
+            <div class="acc-major">
+              <div class="acc-major-left">
+                <span class="acc-arrow">▶</span>
+                <span>${escapeHtml(major)}</span>
+              </div>
+              <span>¥${Number(info.total).toLocaleString()}</span>
+            </div>
+            <div class="acc-minor-list" onclick="event.stopPropagation()">
+              ${minorRows}
+            </div>
+          </div>
+        `;
+      }).join('');
+    } catch (e) {
+      container.innerHTML = '<div style="text-align:center;color:var(--subtext);padding:16px;">集計データの取得に失敗しました</div>';
+    }
+  }
+
+  // 画像選択 → 長辺960px・画質0.70に圧縮してGeminiへ送信
+  async function handleImageSelected(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    event.target.value = '';
+
+    showLoading('レシートを圧縮・AI解析中...');
+    try {
+      const base64Data = await compressImageToBase64(file, 960, 0.70);
+      const res = await fetch(GAS_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          token: SECRET_TOKEN,
+          action: 'analyze',
+          imageBase64: base64Data,
+          mimeType: 'image/jpeg'
+        })
+      });
+
+      const json = await res.json();
+      if (json.status !== 'ok') {
+        throw new Error(json.message || '解析に失敗しました');
+      }
+
+      const data = json.data;
+      document.getElementById('parsedDate').value = data.date || getTodayString();
+      parsedItemsState = (data.items && data.items.length > 0)
+        ? data.items
+        : [{ major: '食費', minor: '内食', shop: data.shop || '', amount: 0 }];
+
+      renderParsedItems();
+      document.getElementById('parsedResultCard').classList.remove('hidden');
+      showToast('読み取り完了！内容を確認してください');
+    } catch (err) {
+      alert('エラー: ' + err.message);
+    } finally {
+      hideLoading();
+    }
+  }
+
+  // クライアント側画像リサイズ（長辺960px / JPEG画質0.70）
+  function compressImageToBase64(file, maxSide, quality) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxSide || h > maxSide) {
+            if (w > h) {
+              h = Math.round(h * (maxSide / w));
+              w = maxSide;
+            } else {
+              w = Math.round(w * (maxSide / h));
+              h = maxSide;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          resolve(dataUrl.split(',')[1]);
+        };
+        img.onerror = reject;
+        img.src = e.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // 解析結果の描画
+  function renderParsedItems() {
+    const container = document.getElementById('parsedItemsContainer');
+    container.innerHTML = '';
+
+    parsedItemsState.forEach((item, idx) => {
+      const div = document.createElement('div');
+      div.className = 'parsed-item';
+
+      const majorOptions = Object.keys(CATEGORY_MASTER)
+        .map(m => `<option value="${m}" ${m === item.major ? 'selected' : ''}>${m}</option>`)
+        .join('');
+
+      const minors = CATEGORY_MASTER[item.major] || [];
+      const minorOptions = minors
+        .map(mn => `<option value="${mn}" ${mn === item.minor ? 'selected' : ''}>${mn}</option>`)
+        .join('');
+
+      const shopChips = SHOP_LIST.map(s =>
+        `<span class="chip ${s === item.shop ? 'selected' : ''}" onclick="selectParsedShop(${idx}, '${s}')">${s}</span>`
+      ).join('');
+
+      div.innerHTML = `
+        <div class="parsed-header">
+          <span>明細 #${idx + 1} ${item.memo ? `（${escapeHtml(item.memo)}）` : ''}</span>
+          ${parsedItemsState.length > 1 ? `<button class="btn btn-danger" style="padding:3px 8px;font-size:11px;" onclick="removeParsedRow(${idx})">削除</button>` : ''}
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>大項目</label>
+            <select onchange="changeParsedMajor(${idx}, this.value)">${majorOptions}</select>
+          </div>
+          <div class="field">
+            <label>中項目</label>
+            <select onchange="parsedItemsState[${idx}].minor = this.value">${minorOptions}</select>
+          </div>
+        </div>
+        <div class="field">
+          <label>小項目（店名）</label>
+          <input type="text" value="${escapeHtml(item.shop || '')}" oninput="parsedItemsState[${idx}].shop = this.value" />
+          <div class="chip-wrap">${shopChips}</div>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label>支払金額（円）</label>
+          <input type="number" inputmode="numeric" value="${item.amount || 0}" oninput="parsedItemsState[${idx}].amount = Number(this.value)" />
+        </div>
+      `;
+      container.appendChild(div);
+    });
+  }
+
+  function changeParsedMajor(idx, newMajor) {
+    parsedItemsState[idx].major = newMajor;
+    parsedItemsState[idx].minor = (CATEGORY_MASTER[newMajor] || [''])[0];
+    renderParsedItems();
+  }
+
+  function selectParsedShop(idx, shopName) {
+    parsedItemsState[idx].shop = shopName;
+    renderParsedItems();
+  }
+
+  function addParsedRow() {
+    const baseShop = parsedItemsState[0] ? parsedItemsState[0].shop : '';
+    parsedItemsState.push({ major: '食費', minor: '内食', shop: baseShop, amount: 0 });
+    renderParsedItems();
+  }
+
+  function removeParsedRow(idx) {
+    parsedItemsState.splice(idx, 1);
+    renderParsedItems();
+  }
+
+  // 解析結果の登録送信
+  async function submitParsedItems() {
+    const dateVal = document.getElementById('parsedDate').value || getTodayString();
+    const payloadItems = parsedItemsState
+      .filter(it => Number(it.amount) > 0)
+      .map(it => ({
+        date: dateVal,
+        major: it.major,
+        minor: it.minor,
+        shop: (it.shop || 'その他').trim(),
+        amount: Number(it.amount)
+      }));
+
+    if (payloadItems.length === 0) {
+      alert('金額が0円より大きい明細を入力してください');
+      return;
+    }
+
+    showLoading('スプレッドシートへ登録中...');
+    try {
+      const res = await fetch(GAS_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          token: SECRET_TOKEN,
+          action: 'register',
+          items: payloadItems
+        })
+      });
+      const json = await res.json();
+      if (json.status !== 'ok') throw new Error(json.message);
+
+      document.getElementById('parsedResultCard').classList.add('hidden');
+      parsedItemsState = [];
+      showToast(`✅ ${payloadItems.length}件を登録しました！`);
+      loadRecentHistory(true);
+    } catch (err) {
+      alert('登録エラー: ' + err.message);
+    } finally {
+      hideLoading();
+    }
+  }
+
+  // 手入力の登録送信
+  async function submitManualItem() {
+    const dateVal = document.getElementById('manualDate').value || getTodayString();
+    const major = document.getElementById('manualMajor').value;
+    const minor = document.getElementById('manualMinor').value;
+    const shop = document.getElementById('manualShop').value.trim() || 'その他';
+    const amount = Number(document.getElementById('manualAmount').value);
+
+    if (!amount || amount <= 0) {
+      alert('支払金額を入力してください');
+      return;
+    }
+
+    showLoading('登録中...');
+    try {
+      const res = await fetch(GAS_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          token: SECRET_TOKEN,
+          action: 'register',
+          items: [{ date: dateVal, major, minor, shop, amount }]
+        })
+      });
+      const json = await res.json();
+      if (json.status !== 'ok') throw new Error(json.message);
+
+      document.getElementById('manualAmount').value = '';
+      showToast('✅ 支出を登録しました！');
+      loadRecentHistory(true);
+    } catch (err) {
+      alert('登録エラー: ' + err.message);
+    } finally {
+      hideLoading();
+    }
+  }
+
+  // 履歴＆今月合計の取得
+  async function loadRecentHistory(silent = false) {
+    const ym = getCurrentYearMonth();
+    document.getElementById('currentYmLabel').textContent = `${ym.slice(0,4)}年${Number(ym.slice(4))}月の支出合計`;
+
+    try {
+      const res = await fetch(`${GAS_URL}?action=recent&ym=${ym}&token=${encodeURIComponent(SECRET_TOKEN)}`);
+      const json = await res.json();
+      if (json.status !== 'ok') return;
+
+      const total = (json.rows && typeof json.rows.monthTotal === 'number') ? json.rows.monthTotal : 0;
+      document.getElementById('monthTotalDisplay').textContent = `¥${total.toLocaleString()}`;
+
+      const listEl = document.getElementById('historyList');
+      const items = (json.rows && json.rows.items) ? json.rows.items : [];
+      if (items.length === 0) {
+        listEl.innerHTML = '<div style="text-align:center;color:var(--subtext);padding:20px 0;font-size:13px;">今月の登録データはまだありません</div>';
+        return;
+      }
+
+      listEl.innerHTML = items.map(it => `
+        <div class="history-item" onclick='openEditModal(${JSON.stringify(it)})'>
+          <div>
+            <div class="h-meta">${it.date} <span class="h-cat">${escapeHtml(it.major)} / ${escapeHtml(it.minor)}</span></div>
+            <div class="h-shop">${escapeHtml(it.shop)}</div>
+          </div>
+          <div class="h-amount">¥${Number(it.amount).toLocaleString()}</div>
+        </div>
+      `).join('');
+    } catch (e) {
+      if (!silent) showToast('履歴の取得に失敗しました');
+    }
+  }
+
+  // 編集モーダル操作
+  function openEditModal(item) {
+    document.getElementById('editYm').value = item.ym;
+    document.getElementById('editRowIndex').value = item.rowIndex;
+    document.getElementById('editDate').value = item.date;
+    document.getElementById('editMajor').value = item.major;
+    updateMinorOptions('editMajor', 'editMinor');
+    document.getElementById('editMinor').value = item.minor;
+    document.getElementById('editShop').value = item.shop;
+    document.getElementById('editAmount').value = item.amount;
+    document.getElementById('editModal').classList.add('show');
+  }
+
+  function closeEditModal() {
+    document.getElementById('editModal').classList.remove('show');
+  }
+
+  async function saveEditedItem() {
+    const ym = document.getElementById('editYm').value;
+    const rowIndex = Number(document.getElementById('editRowIndex').value);
+    const item = {
+      date: document.getElementById('editDate').value,
+      major: document.getElementById('editMajor').value,
+      minor: document.getElementById('editMinor').value,
+      shop: document.getElementById('editShop').value.trim() || 'その他',
+      amount: Number(document.getElementById('editAmount').value)
+    };
+
+    closeEditModal();
+    showLoading('更新中...');
+    try {
+      const res = await fetch(GAS_URL, {
+        method: 'POST',
+        body: JSON.stringify({ token: SECRET_TOKEN, action: 'update', ym, rowIndex, item })
+      });
+      const json = await res.json();
+      if (json.status !== 'ok') throw new Error(json.message);
+      showToast('✅ 更新しました');
+      loadRecentHistory(true);
+    } catch (err) {
+      alert('更新エラー: ' + err.message);
+    } finally {
+      hideLoading();
+    }
+  }
+
+  async function deleteHistoryItem() {
+    if (!confirm('この明細を削除しますか？')) return;
+    const ym = document.getElementById('editYm').value;
+    const rowIndex = Number(document.getElementById('editRowIndex').value);
+
+    closeEditModal();
+    showLoading('削除中...');
+    try {
+      const res = await fetch(GAS_URL, {
+        method: 'POST',
+        body: JSON.stringify({ token: SECRET_TOKEN, action: 'delete', ym, rowIndex })
+      });
+      const json = await res.json();
+      if (json.status !== 'ok') throw new Error(json.message);
+      showToast('🗑 削除しました');
+      loadRecentHistory(true);
+    } catch (err) {
+      alert('削除エラー: ' + err.message);
+    } finally {
+      hideLoading();
+    }
+  }
+
+  // プルダウン連動ヘルパー
+  function populateMajorSelect(selectId) {
+    const sel = document.getElementById(selectId);
+    sel.innerHTML = Object.keys(CATEGORY_MASTER)
+      .map(m => `<option value="${m}">${m}</option>`)
+      .join('');
+  }
+
+  function updateMinorOptions(majorId, minorId) {
+    const major = document.getElementById(majorId).value;
+    const minors = CATEGORY_MASTER[major] || [];
+    const sel = document.getElementById(minorId);
+    sel.innerHTML = minors.map(mn => `<option value="${mn}">${mn}</option>`).join('');
+  }
+
+  function renderShopChips(wrapId, inputId) {
+    const wrap = document.getElementById(wrapId);
+    wrap.innerHTML = SHOP_LIST.map(s =>
+      `<span class="chip" onclick="selectManualShop('${inputId}', '${wrapId}', '${s}')">${s}</span>`
+    ).join('');
+  }
+
+  function selectManualShop(inputId, wrapId, shopName) {
+    document.getElementById(inputId).value = shopName;
+    highlightShopChips(wrapId, shopName);
+  }
+
+  function highlightShopChips(wrapId, currentVal) {
+    document.querySelectorAll(`#${wrapId} .chip`).forEach(el => {
+      el.classList.toggle('selected', el.textContent === currentVal);
+    });
+  }
+
+  function getTodayString() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function getCurrentYearMonth() {
+    const now = new Date();
+    return `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function showLoading(text) {
+    document.getElementById('loadingText').textContent = text;
+    document.getElementById('loadingOverlay').classList.add('show');
+  }
+
+  function hideLoading() {
+    document.getElementById('loadingOverlay').classList.remove('show');
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+</script>
+</body>
+</html>
