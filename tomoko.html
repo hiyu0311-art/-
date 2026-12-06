@@ -9,7 +9,6 @@
   <meta name="theme-color" content="#e15b7c" />
   <title>智子の家計簿</title>
 
-  <!-- ホーム画面追加用の専用アイコン（起動時に高解像度PNGを自動セット） -->
   <link id="apple-icon" rel="apple-touch-icon" sizes="180x180" href="" />
   <link id="favicon-icon" rel="icon" type="image/png" href="" />
 
@@ -18,7 +17,6 @@
       --primary: #e15b7c;
       --primary-dark: #c44162;
       --primary-light: #fff0f4;
-      --accent: #f48fb1;
       --bg: #faf7f8;
       --card: #ffffff;
       --text: #2d2427;
@@ -41,7 +39,6 @@
       padding-bottom: 60px;
     }
 
-    /* ヘッダー */
     header {
       background: linear-gradient(135deg, #e15b7c 0%, #ee7a95 100%);
       color: #fff;
@@ -85,6 +82,9 @@
       background: #ffd166;
     }
     .status-dot.ready { background: #6ee7b7; }
+    .status-dot.syncing { background: #93c5fd; animation: pulse 1s infinite; }
+
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
     .month-summary {
       margin-top: 12px;
@@ -107,14 +107,12 @@
       letter-spacing: 0.5px;
     }
 
-    /* メインコンテナ */
     main {
       max-width: 540px;
       margin: 0 auto;
       padding: 14px;
     }
 
-    /* 3タブ切替 */
     .tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -153,7 +151,6 @@
       margin-bottom: 14px;
     }
 
-    /* カメラボタンエリア */
     .camera-box {
       border: 2px dashed #e9b8c5;
       background: var(--primary-light);
@@ -232,7 +229,6 @@
       padding: 8px 12px;
     }
 
-    /* フォーム要素 */
     .field {
       margin-bottom: 12px;
     }
@@ -270,7 +266,6 @@
       gap: 10px;
     }
 
-    /* スマートチップ店名ピッカー */
     .chip-wrap {
       display: flex;
       flex-wrap: wrap;
@@ -298,7 +293,6 @@
       border-color: var(--primary);
     }
 
-    /* 解析アイテムカード */
     .parsed-item {
       background: #fff9fb;
       border: 1.5px solid #f3d2dc;
@@ -318,7 +312,6 @@
       color: var(--primary-dark);
     }
 
-    /* 集計アコーディオン（大項目 -> 中項目） */
     .acc-group {
       border: 1px solid var(--border);
       border-radius: 14px;
@@ -385,7 +378,6 @@
       font-weight: 600;
     }
 
-    /* 下部常設の履歴セクション */
     .history-section-header {
       display: flex;
       justify-content: space-between;
@@ -404,6 +396,7 @@
       cursor: pointer;
     }
     .history-item:last-child { border-bottom: none; }
+    .history-item.pending { opacity: 0.65; }
 
     .h-meta {
       font-size: 11px;
@@ -433,7 +426,6 @@
       white-space: nowrap;
     }
 
-    /* ローディング・トースト */
     .overlay {
       position: fixed;
       inset: 0;
@@ -484,7 +476,6 @@
     }
     .toast.show { transform: translateX(-50%) translateY(0); }
 
-    /* モーダル */
     .modal-box {
       background: #fff;
       width: 92%;
@@ -516,7 +507,6 @@
 </header>
 
 <main>
-  <!-- 3タブ構成 -->
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('receipt', this)">📷 撮影</button>
     <button class="tab-btn" onclick="switchTab('manual', this)">✏️ 手入力</button>
@@ -541,7 +531,6 @@
       </div>
     </div>
 
-    <!-- 解析結果の確認・修正エリア -->
     <div id="parsedResultCard" class="card hidden">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <strong style="font-size:15px;">✨ 読み取り結果（修正できます）</strong>
@@ -593,7 +582,7 @@
     </div>
   </section>
 
-  <!-- ③ 集計タブ（大項目タップで中項目がアコーディオン展開） -->
+  <!-- ③ 集計タブ -->
   <section id="tab-summary" class="hidden">
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:10px;">
@@ -662,22 +651,20 @@
   </div>
 </div>
 
-<!-- ローディング -->
+<!-- ローディング（AI読み取り時のみ表示） -->
 <div id="loadingOverlay" class="overlay">
   <div class="spinner-card">
     <div class="spinner"></div>
-    <div id="loadingText" style="font-weight:700; font-size:14px;">処理中...</div>
+    <div id="loadingText" style="font-weight:700; font-size:14px;">AI読み取り中...</div>
   </div>
 </div>
 
 <div id="toast" class="toast"></div>
 
 <script>
-  // デプロイ済み GAS ウェブアプリURL と トークン
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbxDOMAiXPkb4-Dz6IfGcVySgzDucoKZMXz1yttbSFiH-jX0nOju6mcj_f_0NQX_m9ju/exec';
   const SECRET_TOKEN = 'tomoko-kakeibo-2026';
 
-  // スプレッドシート完全準拠のカテゴリマスタ（初期値・GASからも最新同期）
   let CATEGORY_MASTER = {
     '食費': ['内食', '外食', 'お菓子', '離乳食'],
     '衣料費': ['美弥', '快人'],
@@ -703,8 +690,9 @@
   ];
 
   let parsedItemsState = [];
+  let currentMonthTotal = 0;
+  let currentHistoryItems = [];
 
-  // 起動時初期化
   window.addEventListener('DOMContentLoaded', () => {
     generateAppIcons();
     const today = getTodayString();
@@ -716,11 +704,10 @@
     populateMajorSelect('editMajor');
     renderShopChips('manualChipWrap', 'manualShop');
 
-    // GAS ウォームアップ（ping）＆ マスタ・今月合計・履歴の取得
-    warmUpAndInit();
+    // 起動時に1回の通信でマスタ＋今月合計＋履歴を同時取得
+    fastInit();
   });
 
-  // Canvasで専用アプリアイコン（ローズコーラル＋お財布デザイン）を動的生成
   function generateAppIcons() {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
@@ -767,16 +754,19 @@
     ctx.closePath();
   }
 
-  // ウォームアップ（ping）＆ 初期データ取得
-  async function warmUpAndInit() {
-    if (!GAS_URL || GAS_URL.includes('YOUR_NEW_GAS')) {
-      document.getElementById('statusText').textContent = 'URL未設定';
-      return;
-    }
-    try {
-      fetch(`${GAS_URL}?action=ping&token=${encodeURIComponent(SECRET_TOKEN)}`).catch(() => {});
+  function setStatus(state, text) {
+    const dot = document.getElementById('statusDot');
+    dot.className = 'status-dot ' + state;
+    document.getElementById('statusText').textContent = text;
+  }
 
-      const res = await fetch(`${GAS_URL}?action=init&token=${encodeURIComponent(SECRET_TOKEN)}`);
+  // 1回の通信で初期マスタ＋今月合計＋履歴を同時取得
+  async function fastInit() {
+    const ym = getCurrentYearMonth();
+    document.getElementById('currentYmLabel').textContent = `${ym.slice(0,4)}年${Number(ym.slice(4))}月の支出合計`;
+
+    try {
+      const res = await fetch(`${GAS_URL}?action=init&ym=${ym}&token=${encodeURIComponent(SECRET_TOKEN)}`);
       const json = await res.json();
       if (json.status === 'ok') {
         if (json.categories) CATEGORY_MASTER = json.categories;
@@ -784,24 +774,23 @@
           SHOP_LIST = json.shops;
           renderShopChips('manualChipWrap', 'manualShop');
         }
-        document.getElementById('statusDot').classList.add('ready');
-        document.getElementById('statusText').textContent = '準備OK';
+        if (json.rows) {
+          currentMonthTotal = Number(json.rows.monthTotal) || 0;
+          currentHistoryItems = json.rows.items || [];
+          renderHistoryUI();
+        }
+        setStatus('ready', '準備OK');
       }
-      loadRecentHistory(true);
     } catch (e) {
-      document.getElementById('statusText').textContent = 'オフライン';
+      setStatus('', 'オフライン');
     }
   }
 
-  // カメラ起動時に裏でGASを起こす（ウォームアップ）
   function triggerCamera() {
-    if (GAS_URL && !GAS_URL.includes('YOUR_NEW_GAS')) {
-      fetch(`${GAS_URL}?action=ping&token=${encodeURIComponent(SECRET_TOKEN)}`).catch(() => {});
-    }
+    fetch(`${GAS_URL}?action=ping&token=${encodeURIComponent(SECRET_TOKEN)}`).catch(() => {});
     document.getElementById('cameraInput').click();
   }
 
-  // 3タブ切り替え
   function switchTab(name, btn) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
@@ -820,7 +809,6 @@
     }
   }
 
-  // 大項目→中項目の2段階アコーディオン取得・描画
   async function loadSummaryData() {
     const pickerVal = document.getElementById('summaryMonthPicker').value;
     const ym = pickerVal ? pickerVal.replace('-', '') : getCurrentYearMonth();
@@ -862,15 +850,15 @@
     }
   }
 
-  // 画像選択 → 長辺960px・画質0.70に圧縮してGeminiへ送信
+  // 長辺720px・画質0.65に高速圧縮してGeminiへ送信
   async function handleImageSelected(event) {
     const file = event.target.files[0];
     if (!file) return;
     event.target.value = '';
 
-    showLoading('レシートを圧縮・AI解析中...');
+    showLoading('AI読み取り中...');
     try {
-      const base64Data = await compressImageToBase64(file, 960, 0.70);
+      const base64Data = await compressImageToBase64(file, 720, 0.65);
       const res = await fetch(GAS_URL, {
         method: 'POST',
         body: JSON.stringify({
@@ -894,7 +882,7 @@
 
       renderParsedItems();
       document.getElementById('parsedResultCard').classList.remove('hidden');
-      showToast('読み取り完了！内容を確認してください');
+      showToast('読み取り完了！');
     } catch (err) {
       alert('エラー: ' + err.message);
     } finally {
@@ -902,7 +890,6 @@
     }
   }
 
-  // クライアント側画像リサイズ（長辺960px / JPEG画質0.70）
   function compressImageToBase64(file, maxSide, quality) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -925,8 +912,7 @@
           canvas.height = h;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
-          const dataUrl = canvas.toDataURL('image/jpeg', quality);
-          resolve(dataUrl.split(',')[1]);
+          resolve(canvas.toDataURL('image/jpeg', quality).split(',')[1]);
         };
         img.onerror = reject;
         img.src = e.target.result;
@@ -936,7 +922,6 @@
     });
   }
 
-  // 解析結果の描画
   function renderParsedItems() {
     const container = document.getElementById('parsedItemsContainer');
     container.innerHTML = '';
@@ -1009,7 +994,7 @@
     renderParsedItems();
   }
 
-  // 解析結果の登録送信
+  // 【高速化】楽観的UI：押した瞬間に画面・合計・履歴を即反映し、裏側でGASに保存
   async function submitParsedItems() {
     const dateVal = document.getElementById('parsedDate').value || getTodayString();
     const payloadItems = parsedItemsState
@@ -1027,7 +1012,14 @@
       return;
     }
 
-    showLoading('スプレッドシートへ登録中...');
+    // 1. 画面を即座にリセット＆履歴へ即時追加（待ち時間ゼロ）
+    document.getElementById('parsedResultCard').classList.add('hidden');
+    parsedItemsState = [];
+    applyOptimisticAdd(payloadItems);
+    showToast(`✅ ${payloadItems.length}件を登録しました！`);
+
+    // 2. バックグラウンドでスプレッドシートへ書き込み
+    setStatus('syncing', '保存中...');
     try {
       const res = await fetch(GAS_URL, {
         method: 'POST',
@@ -1040,21 +1032,19 @@
       const json = await res.json();
       if (json.status !== 'ok') throw new Error(json.message);
 
-      document.getElementById('parsedResultCard').classList.add('hidden');
-      parsedItemsState = [];
-      showToast(`✅ ${payloadItems.length}件を登録しました！`);
-      loadRecentHistory(true);
-      if (!document.getElementById('tab-summary').classList.contains('hidden')) {
-        loadSummaryData();
+      // 正確な行番号（rowIndex）を反映
+      if (json.saved) {
+        replacePendingItems(json.saved);
       }
+      setStatus('ready', '準備OK');
     } catch (err) {
-      alert('登録エラー: ' + err.message);
-    } finally {
-      hideLoading();
+      setStatus('', '保存失敗');
+      alert('シート保存エラー: ' + err.message);
+      loadRecentHistory(true);
     }
   }
 
-  // 手入力の登録送信
+  // 【高速化】手入力も押した瞬間に即反映
   async function submitManualItem() {
     const dateVal = document.getElementById('manualDate').value || getTodayString();
     const major = document.getElementById('manualMajor').value;
@@ -1067,30 +1057,89 @@
       return;
     }
 
-    showLoading('登録中...');
+    const item = { date: dateVal, major, minor, shop, amount };
+
+    // 1. 入力欄をクリア＆画面へ即反映（待ち時間ゼロ）
+    document.getElementById('manualAmount').value = '';
+    applyOptimisticAdd([item]);
+    showToast('✅ 支出を登録しました！');
+
+    // 2. バックグラウンドでシート保存
+    setStatus('syncing', '保存中...');
     try {
       const res = await fetch(GAS_URL, {
         method: 'POST',
         body: JSON.stringify({
           token: SECRET_TOKEN,
           action: 'register',
-          items: [{ date: dateVal, major, minor, shop, amount }]
+          items: [item]
         })
       });
       const json = await res.json();
       if (json.status !== 'ok') throw new Error(json.message);
 
-      document.getElementById('manualAmount').value = '';
-      showToast('✅ 支出を登録しました！');
-      loadRecentHistory(true);
+      if (json.saved) {
+        replacePendingItems(json.saved);
+      }
+      setStatus('ready', '準備OK');
     } catch (err) {
-      alert('登録エラー: ' + err.message);
-    } finally {
-      hideLoading();
+      setStatus('', '保存失敗');
+      alert('シート保存エラー: ' + err.message);
+      loadRecentHistory(true);
     }
   }
 
-  // 履歴＆今月合計の取得（下部常設エリアに描画）
+  function applyOptimisticAdd(items) {
+    const currentYm = getCurrentYearMonth();
+    items.forEach(it => {
+      const itemYm = it.date.replace(/-/g, '').slice(0, 6);
+      if (itemYm === currentYm) {
+        currentMonthTotal += Number(it.amount) || 0;
+        currentHistoryItems.unshift({
+          ym: itemYm,
+          rowIndex: -1,
+          pending: true,
+          date: it.date,
+          major: it.major,
+          minor: it.minor,
+          shop: it.shop,
+          amount: Number(it.amount) || 0
+        });
+      }
+    });
+    renderHistoryUI();
+  }
+
+  function replacePendingItems(savedList) {
+    currentHistoryItems = currentHistoryItems.filter(it => !it.pending);
+    const currentYm = getCurrentYearMonth();
+    savedList.forEach(s => {
+      if (s.ym === currentYm) {
+        currentHistoryItems.unshift(s);
+      }
+    });
+    renderHistoryUI();
+  }
+
+  function renderHistoryUI() {
+    document.getElementById('monthTotalDisplay').textContent = `¥${currentMonthTotal.toLocaleString()}`;
+    const listEl = document.getElementById('historyList');
+    if (currentHistoryItems.length === 0) {
+      listEl.innerHTML = '<div style="text-align:center;color:var(--subtext);padding:16px 0;font-size:13px;">今月の登録データはまだありません</div>';
+      return;
+    }
+
+    listEl.innerHTML = currentHistoryItems.map(it => `
+      <div class="history-item ${it.pending ? 'pending' : ''}" onclick='${it.pending ? '' : `openEditModal(${JSON.stringify(it)})`}'>
+        <div>
+          <div class="h-meta">${it.date}<span class="h-cat">${escapeHtml(it.major)} / ${escapeHtml(it.minor)}</span></div>
+          <div class="h-shop">${escapeHtml(it.shop)} ${it.pending ? '<span style="font-size:11px;color:var(--subtext);">（保存中...）</span>' : ''}</div>
+        </div>
+        <div class="h-amount">¥${Number(it.amount).toLocaleString()}</div>
+      </div>
+    `).join('');
+  }
+
   async function loadRecentHistory(silent = false) {
     const ym = getCurrentYearMonth();
     document.getElementById('currentYmLabel').textContent = `${ym.slice(0,4)}年${Number(ym.slice(4))}月の支出合計`;
@@ -1100,32 +1149,16 @@
       const json = await res.json();
       if (json.status !== 'ok') return;
 
-      const total = (json.rows && typeof json.rows.monthTotal === 'number') ? json.rows.monthTotal : 0;
-      document.getElementById('monthTotalDisplay').textContent = `¥${total.toLocaleString()}`;
-
-      const listEl = document.getElementById('historyList');
-      const items = (json.rows && json.rows.items) ? json.rows.items : [];
-      if (items.length === 0) {
-        listEl.innerHTML = '<div style="text-align:center;color:var(--subtext);padding:16px 0;font-size:13px;">今月の登録データはまだありません</div>';
-        return;
-      }
-
-      listEl.innerHTML = items.map(it => `
-        <div class="history-item" onclick='openEditModal(${JSON.stringify(it)})'>
-          <div>
-            <div class="h-meta">${it.date}<span class="h-cat">${escapeHtml(it.major)} / ${escapeHtml(it.minor)}</span></div>
-            <div class="h-shop">${escapeHtml(it.shop)}</div>
-          </div>
-          <div class="h-amount">¥${Number(it.amount).toLocaleString()}</div>
-        </div>
-      `).join('');
+      currentMonthTotal = (json.rows && typeof json.rows.monthTotal === 'number') ? json.rows.monthTotal : 0;
+      currentHistoryItems = (json.rows && json.rows.items) ? json.rows.items : [];
+      renderHistoryUI();
     } catch (e) {
       if (!silent) showToast('履歴の取得に失敗しました');
     }
   }
 
-  // 編集モーダル操作
   function openEditModal(item) {
+    if (!item || item.rowIndex < 4) return;
     document.getElementById('editYm').value = item.ym;
     document.getElementById('editRowIndex').value = item.rowIndex;
     document.getElementById('editDate').value = item.date;
@@ -1153,7 +1186,7 @@
     };
 
     closeEditModal();
-    showLoading('更新中...');
+    setStatus('syncing', '更新中...');
     try {
       const res = await fetch(GAS_URL, {
         method: 'POST',
@@ -1162,14 +1195,11 @@
       const json = await res.json();
       if (json.status !== 'ok') throw new Error(json.message);
       showToast('✅ 更新しました');
-      loadRecentHistory(true);
-      if (!document.getElementById('tab-summary').classList.contains('hidden')) {
-        loadSummaryData();
-      }
+      await loadRecentHistory(true);
+      setStatus('ready', '準備OK');
     } catch (err) {
+      setStatus('', 'エラー');
       alert('更新エラー: ' + err.message);
-    } finally {
-      hideLoading();
     }
   }
 
@@ -1179,7 +1209,7 @@
     const rowIndex = Number(document.getElementById('editRowIndex').value);
 
     closeEditModal();
-    showLoading('削除中...');
+    setStatus('syncing', '削除中...');
     try {
       const res = await fetch(GAS_URL, {
         method: 'POST',
@@ -1188,18 +1218,14 @@
       const json = await res.json();
       if (json.status !== 'ok') throw new Error(json.message);
       showToast('🗑 削除しました');
-      loadRecentHistory(true);
-      if (!document.getElementById('tab-summary').classList.contains('hidden')) {
-        loadSummaryData();
-      }
+      await loadRecentHistory(true);
+      setStatus('ready', '準備OK');
     } catch (err) {
+      setStatus('', 'エラー');
       alert('削除エラー: ' + err.message);
-    } finally {
-      hideLoading();
     }
   }
 
-  // プルダウン連動ヘルパー
   function populateMajorSelect(selectId) {
     const sel = document.getElementById(selectId);
     sel.innerHTML = Object.keys(CATEGORY_MASTER)
@@ -1234,10 +1260,7 @@
 
   function getTodayString() {
     const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   }
 
   function getCurrentYearMonth() {
@@ -1258,7 +1281,7 @@
     const el = document.getElementById('toast');
     el.textContent = msg;
     el.classList.add('show');
-    setTimeout(() => el.classList.remove('show'), 2600);
+    setTimeout(() => el.classList.remove('show'), 2400);
   }
 
   function escapeHtml(str) {
