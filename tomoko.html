@@ -38,7 +38,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 90px;
+      padding-bottom: 60px;
     }
 
     /* ヘッダー */
@@ -114,22 +114,22 @@
       padding: 14px;
     }
 
-    /* 4タブ切替 */
+    /* 3タブ切替 */
     .tabs {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       background: #f0e4e8;
       padding: 4px;
       border-radius: 14px;
       margin-bottom: 14px;
-      gap: 2px;
+      gap: 4px;
     }
 
     .tab-btn {
       border: none;
       background: transparent;
-      padding: 9px 4px;
-      font-size: 12.5px;
+      padding: 10px 6px;
+      font-size: 13.5px;
       font-weight: 700;
       color: var(--subtext);
       border-radius: 10px;
@@ -221,7 +221,7 @@
       background: #f4ecef;
       color: var(--text);
       font-size: 13px;
-      padding: 8px 12px;
+      padding: 7px 11px;
     }
 
     .btn-danger {
@@ -385,12 +385,21 @@
       font-weight: 600;
     }
 
-    /* 履歴リスト */
+    /* 下部常設の履歴セクション */
+    .history-section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1.5px solid var(--border);
+    }
+
     .history-item {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 12px 4px;
+      padding: 11px 4px;
       border-bottom: 1px solid var(--border);
       cursor: pointer;
     }
@@ -415,7 +424,7 @@
       font-weight: 700;
       padding: 2px 8px;
       border-radius: 6px;
-      margin-right: 4px;
+      margin-left: 4px;
     }
 
     .h-amount {
@@ -507,11 +516,11 @@
 </header>
 
 <main>
+  <!-- 3タブ構成 -->
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('receipt', this)">📷 撮影</button>
     <button class="tab-btn" onclick="switchTab('manual', this)">✏️ 手入力</button>
     <button class="tab-btn" onclick="switchTab('summary', this)">📊 集計</button>
-    <button class="tab-btn" onclick="switchTab('history', this)">📋 履歴</button>
   </div>
 
   <!-- ① レシート撮影タブ -->
@@ -598,15 +607,18 @@
     </div>
   </section>
 
-  <!-- ④ 履歴タブ -->
-  <section id="tab-history" class="hidden">
+  <!-- 下部常設：直近の登録履歴 -->
+  <section id="bottom-history">
     <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <strong style="font-size:15px;">直近の登録履歴（タップで編集・削除）</strong>
+      <div class="history-section-header">
+        <div>
+          <strong style="font-size:15px;">📋 直近の登録履歴</strong>
+          <div style="font-size:11px; color:var(--subtext); margin-top:2px;">タップで金額・項目の編集や削除ができます</div>
+        </div>
         <button class="btn btn-ghost" onclick="loadRecentHistory()">🔄 更新</button>
       </div>
       <div id="historyList">
-        <div style="text-align:center; color:var(--subtext); padding:20px 0; font-size:13px;">読み込み中...</div>
+        <div style="text-align:center; color:var(--subtext); padding:16px 0; font-size:13px;">読み込み中...</div>
       </div>
     </div>
   </section>
@@ -704,7 +716,7 @@
     populateMajorSelect('editMajor');
     renderShopChips('manualChipWrap', 'manualShop');
 
-    // GAS ウォームアップ（ping）＆ マスタ・今月合計の取得
+    // GAS ウォームアップ（ping）＆ マスタ・今月合計・履歴の取得
     warmUpAndInit();
   });
 
@@ -789,18 +801,15 @@
     document.getElementById('cameraInput').click();
   }
 
-  // タブ切り替え
+  // 3タブ切り替え
   function switchTab(name, btn) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
 
-    ['receipt', 'manual', 'summary', 'history'].forEach(t => {
+    ['receipt', 'manual', 'summary'].forEach(t => {
       document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== name);
     });
 
-    if (name === 'history') {
-      loadRecentHistory();
-    }
     if (name === 'summary') {
       const picker = document.getElementById('summaryMonthPicker');
       if (!picker.value) {
@@ -1035,6 +1044,9 @@
       parsedItemsState = [];
       showToast(`✅ ${payloadItems.length}件を登録しました！`);
       loadRecentHistory(true);
+      if (!document.getElementById('tab-summary').classList.contains('hidden')) {
+        loadSummaryData();
+      }
     } catch (err) {
       alert('登録エラー: ' + err.message);
     } finally {
@@ -1078,7 +1090,7 @@
     }
   }
 
-  // 履歴＆今月合計の取得
+  // 履歴＆今月合計の取得（下部常設エリアに描画）
   async function loadRecentHistory(silent = false) {
     const ym = getCurrentYearMonth();
     document.getElementById('currentYmLabel').textContent = `${ym.slice(0,4)}年${Number(ym.slice(4))}月の支出合計`;
@@ -1094,14 +1106,14 @@
       const listEl = document.getElementById('historyList');
       const items = (json.rows && json.rows.items) ? json.rows.items : [];
       if (items.length === 0) {
-        listEl.innerHTML = '<div style="text-align:center;color:var(--subtext);padding:20px 0;font-size:13px;">今月の登録データはまだありません</div>';
+        listEl.innerHTML = '<div style="text-align:center;color:var(--subtext);padding:16px 0;font-size:13px;">今月の登録データはまだありません</div>';
         return;
       }
 
       listEl.innerHTML = items.map(it => `
         <div class="history-item" onclick='openEditModal(${JSON.stringify(it)})'>
           <div>
-            <div class="h-meta">${it.date} <span class="h-cat">${escapeHtml(it.major)} / ${escapeHtml(it.minor)}</span></div>
+            <div class="h-meta">${it.date}<span class="h-cat">${escapeHtml(it.major)} / ${escapeHtml(it.minor)}</span></div>
             <div class="h-shop">${escapeHtml(it.shop)}</div>
           </div>
           <div class="h-amount">¥${Number(it.amount).toLocaleString()}</div>
@@ -1151,6 +1163,9 @@
       if (json.status !== 'ok') throw new Error(json.message);
       showToast('✅ 更新しました');
       loadRecentHistory(true);
+      if (!document.getElementById('tab-summary').classList.contains('hidden')) {
+        loadSummaryData();
+      }
     } catch (err) {
       alert('更新エラー: ' + err.message);
     } finally {
@@ -1174,6 +1189,9 @@
       if (json.status !== 'ok') throw new Error(json.message);
       showToast('🗑 削除しました');
       loadRecentHistory(true);
+      if (!document.getElementById('tab-summary').classList.contains('hidden')) {
+        loadSummaryData();
+      }
     } catch (err) {
       alert('削除エラー: ' + err.message);
     } finally {
