@@ -73,6 +73,7 @@
       display: flex;
       align-items: center;
       gap: 5px;
+      cursor: pointer;
     }
 
     .status-dot {
@@ -148,6 +149,11 @@
       box-shadow: 0 2px 10px rgba(45, 36, 39, 0.04);
       border: 1px solid var(--border);
       margin-bottom: 14px;
+    }
+
+    .key-setup-card {
+      background: #fff8eb;
+      border: 1.5px solid #f6bd60;
     }
 
     .camera-box {
@@ -243,6 +249,7 @@
     input[type="date"],
     input[type="month"],
     input[type="text"],
+    input[type="password"],
     input[type="number"],
     select {
       width: 100%;
@@ -494,9 +501,10 @@
       <span>🌸</span>
       <span>智子の家計簿</span>
     </div>
-    <div class="status-badge">
+    <div class="status-badge" onclick="openKeyModal()" title="APIキー設定">
       <span id="statusDot" class="status-dot"></span>
       <span id="statusText">準備OK</span>
+      <span style="margin-left:3px;">🔑</span>
     </div>
   </div>
   <div class="month-summary">
@@ -506,6 +514,16 @@
 </header>
 
 <main>
+  <!-- 初回のみ表示されるAPIキー設定カード（端末内のみ保存・GitHubには公開されない） -->
+  <div id="keySetupBanner" class="card key-setup-card hidden">
+    <div style="font-size:14px; font-weight:700; color:#9a5b00; margin-bottom:6px;">🔑 初回のみ：Gemini APIキーを設定してください</div>
+    <div style="font-size:12px; color:#6b4c1e; margin-bottom:10px;">このスマホ内だけに安全に保存されます（次回から入力不要です）。</div>
+    <div style="display:flex; gap:8px;">
+      <input type="text" id="inlineApiKeyInput" placeholder="AQ.Ab8RN6... または AIzaSy..." style="font-size:14px; padding:9px 10px;" />
+      <button class="btn btn-primary" style="width:auto; padding:9px 16px; white-space:nowrap;" onclick="saveInlineApiKey()">保存</button>
+    </div>
+  </div>
+
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('receipt', this)">📷 撮影</button>
     <button class="tab-btn" onclick="switchTab('manual', this)">✏️ 手入力</button>
@@ -612,6 +630,22 @@
   </section>
 </main>
 
+<!-- APIキー変更モーダル -->
+<div id="keyModal" class="overlay" onclick="if(event.target===this) closeKeyModal()">
+  <div class="modal-box">
+    <div style="font-size:16px; font-weight:700; margin-bottom:8px;">🔑 Gemini APIキー設定</div>
+    <div style="font-size:12px; color:var(--subtext); margin-bottom:12px;">端末内に保存されるため外部には公開されません。</div>
+    <div class="field">
+      <label>APIキー</label>
+      <input type="text" id="modalApiKeyInput" placeholder="AQ.Ab8RN6... または AIzaSy..." />
+    </div>
+    <div style="display:flex; gap:8px; margin-top:14px;">
+      <button class="btn btn-ghost" style="flex:1;" onclick="closeKeyModal()">閉じる</button>
+      <button class="btn btn-primary" style="flex:2;" onclick="saveModalApiKey()">保存する</button>
+    </div>
+  </div>
+</div>
+
 <!-- 編集モーダル -->
 <div id="editModal" class="overlay" onclick="if(event.target===this) closeEditModal()">
   <div class="modal-box">
@@ -663,9 +697,8 @@
 <script>
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbxDOMAiXPkb4-Dz6IfGcVySgzDucoKZMXz1yttbSFiH-jX0nOju6mcj_f_0NQX_m9ju/exec';
   const SECRET_TOKEN = 'tomoko-kakeibo-2026';
+  const STORAGE_KEY_API = 'TOMOKO_GEMINI_API_KEY';
 
-  // スマホから直接 Gemini API を叩く（GAS経由の遅延を完全カット）
-  const GEMINI_API_KEY = 'AIzaSyBBYPnjv3eBMUnQd83B0k7uGnvqIJ1qEfQ';
   const DIRECT_GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
 
   let CATEGORY_MASTER = {
@@ -699,6 +732,8 @@
 
   window.addEventListener('DOMContentLoaded', () => {
     generateAppIcons();
+    checkApiKeyPresence();
+
     const today = getTodayString();
     document.getElementById('manualDate').value = today;
     document.getElementById('parsedDate').value = today;
@@ -708,12 +743,50 @@
     populateMajorSelect('editMajor');
     renderShopChips('manualChipWrap', 'manualShop');
 
-    // 1. まずローカルキャッシュから0.01秒で即描画
     restoreFromLocalCache();
-
-    // 2. 裏側で最新データを静かに同期
     loadRecentHistory(true, false);
   });
+
+  function getSavedApiKey() {
+    return (localStorage.getItem(STORAGE_KEY_API) || '').trim();
+  }
+
+  function checkApiKeyPresence() {
+    const hasKey = Boolean(getSavedApiKey());
+    document.getElementById('keySetupBanner').classList.toggle('hidden', hasKey);
+  }
+
+  function saveInlineApiKey() {
+    const val = document.getElementById('inlineApiKeyInput').value.trim();
+    if (!val) {
+      alert('APIキーを入力してください');
+      return;
+    }
+    localStorage.setItem(STORAGE_KEY_API, val);
+    checkApiKeyPresence();
+    showToast('✅ APIキーを端末に保存しました');
+  }
+
+  function openKeyModal() {
+    document.getElementById('modalApiKeyInput').value = getSavedApiKey();
+    document.getElementById('keyModal').classList.add('show');
+  }
+
+  function closeKeyModal() {
+    document.getElementById('keyModal').classList.remove('show');
+  }
+
+  function saveModalApiKey() {
+    const val = document.getElementById('modalApiKeyInput').value.trim();
+    if (!val) {
+      alert('APIキーを入力してください');
+      return;
+    }
+    localStorage.setItem(STORAGE_KEY_API, val);
+    checkApiKeyPresence();
+    closeKeyModal();
+    showToast('✅ APIキーを更新しました');
+  }
 
   function generateAppIcons() {
     const canvas = document.createElement('canvas');
@@ -797,7 +870,10 @@
   }
 
   function triggerCamera() {
-    // カメラ起動と同時にGASを裏で起こしておく
+    if (!getSavedApiKey()) {
+      openKeyModal();
+      return;
+    }
     fetch(`${GAS_URL}?action=ping&token=${encodeURIComponent(SECRET_TOKEN)}`).catch(() => {});
     document.getElementById('cameraInput').click();
   }
@@ -861,16 +937,21 @@
     }
   }
 
-  // 【爆速化】スマホから直接 Gemini API を叩いてレシート解析（GAS中継なし）
   async function handleImageSelected(event) {
     const file = event.target.files[0];
     if (!file) return;
     event.target.value = '';
 
+    const apiKey = getSavedApiKey();
+    if (!apiKey) {
+      openKeyModal();
+      return;
+    }
+
     showLoading('AI高速読み取り中...');
     try {
       const base64Data = await compressImageToBase64(file, 720, 0.65);
-      const data = await callGeminiDirect(base64Data);
+      const data = await callGeminiDirect(apiKey, base64Data);
 
       document.getElementById('parsedDate').value = data.date || getTodayString();
       parsedItemsState = (data.items && data.items.length > 0)
@@ -887,7 +968,7 @@
     }
   }
 
-  async function callGeminiDirect(base64Data) {
+  async function callGeminiDirect(apiKey, base64Data) {
     const prompt = `日本のレシート画像からJSONのみ出力してください。
 形式:{"date":"YYYY-MM-DD","shop":"店名","items":[{"major":"大項目","minor":"中項目","shop":"店名","amount":1234,"memo":"品目"}]}
 ルール:
@@ -913,7 +994,7 @@ ${Object.entries(CATEGORY_MASTER).map(([k, v]) => `${k}:[${v.join(',')}]`).join(
     let lastErr = '';
     for (let i = 0; i < DIRECT_GEMINI_MODELS.length; i++) {
       const model = DIRECT_GEMINI_MODELS[i];
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
       const res = await fetch(url, {
         method: 'POST',
@@ -1058,7 +1139,6 @@ ${Object.entries(CATEGORY_MASTER).map(([k, v]) => `${k}:[${v.join(',')}]`).join(
     renderParsedItems();
   }
 
-  // 登録ボタン押下：0秒で即画面反映＋裏側でシート保存
   async function submitParsedItems() {
     const dateVal = document.getElementById('parsedDate').value || getTodayString();
     const payloadItems = parsedItemsState
@@ -1194,7 +1274,6 @@ ${Object.entries(CATEGORY_MASTER).map(([k, v]) => `${k}:[${v.join(',')}]`).join(
       const json = await res.json();
       if (json.status !== 'ok') return;
 
-      // 保存処理中でなければ最新サーバー状態で上書き
       if (!isSyncingNow) {
         currentMonthTotal = (json.rows && typeof json.rows.monthTotal === 'number') ? json.rows.monthTotal : 0;
         currentHistoryItems = (json.rows && json.rows.items) ? json.rows.items : [];
