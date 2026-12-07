@@ -393,6 +393,7 @@
       padding: 11px 4px;
       border-bottom: 1px solid var(--border);
       cursor: pointer;
+      gap: 10px;
     }
     .history-item:last-child { border-bottom: none; }
     .history-item.pending { opacity: 0.7; }
@@ -405,6 +406,12 @@
     .h-shop {
       font-size: 15px;
       font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .h-goods {
+      font-size: 12px;
+      color: var(--subtext);
       margin-top: 2px;
     }
 
@@ -481,6 +488,8 @@
       max-width: 440px;
       border-radius: 20px;
       padding: 18px;
+      max-height: 90vh;
+      overflow-y: auto;
     }
 
     .hidden { display: none !important; }
@@ -521,7 +530,7 @@
       <div class="camera-box" onclick="triggerCamera()">
         <div class="camera-icon">📸</div>
         <div class="camera-title">レシートを撮影して自動入力</div>
-        <div class="camera-sub">大項目・中項目・店名（スマートチップ）を自動判定</div>
+        <div class="camera-sub">項目・店名・購入商品（E列）を自動判定</div>
       </div>
 
       <div class="btn-row">
@@ -573,6 +582,11 @@
       </div>
 
       <div class="field">
+        <label>購入商品（E列）</label>
+        <input type="text" id="manualGoods" placeholder="例：牛乳、パン、卵" />
+      </div>
+
+      <div class="field">
         <label>支払金額（円）</label>
         <input type="number" id="manualAmount" inputmode="numeric" placeholder="0" />
       </div>
@@ -601,7 +615,7 @@
       <div class="history-section-header">
         <div>
           <strong style="font-size:15px;">📋 直近の登録履歴</strong>
-          <div style="font-size:11px; color:var(--subtext); margin-top:2px;">タップで金額・項目の編集や削除ができます</div>
+          <div style="font-size:11px; color:var(--subtext); margin-top:2px;">タップで金額・項目・商品の編集や削除ができます</div>
         </div>
         <button class="btn btn-ghost" onclick="loadRecentHistory(false, true)">🔄 更新</button>
       </div>
@@ -636,6 +650,10 @@
     <div class="field">
       <label>小項目（店名）</label>
       <input type="text" id="editShop" />
+    </div>
+    <div class="field">
+      <label>購入商品（E列）</label>
+      <input type="text" id="editGoods" placeholder="例：牛乳、パン、卵" />
     </div>
     <div class="field">
       <label>支払金額（円）</label>
@@ -885,7 +903,7 @@
       document.getElementById('parsedDate').value = data.date || getTodayString();
       parsedItemsState = (data.items && data.items.length > 0)
         ? data.items
-        : [{ major: '食費', minor: '内食', shop: data.shop || '', amount: 0 }];
+        : [{ major: '食費', minor: '内食', shop: data.shop || '', goods: '', amount: 0 }];
 
       renderParsedItems();
       document.getElementById('parsedResultCard').classList.remove('hidden');
@@ -952,7 +970,7 @@
 
       div.innerHTML = `
         <div class="parsed-header">
-          <span>明細 #${idx + 1} ${item.memo ? `（${escapeHtml(item.memo)}）` : ''}</span>
+          <span>明細 #${idx + 1}</span>
           ${parsedItemsState.length > 1 ? `<button class="btn btn-danger" style="padding:3px 8px;font-size:11px;" onclick="removeParsedRow(${idx})">削除</button>` : ''}
         </div>
         <div class="grid-2">
@@ -969,6 +987,10 @@
           <label>小項目（店名）</label>
           <input type="text" value="${escapeHtml(item.shop || '')}" oninput="parsedItemsState[${idx}].shop = this.value" />
           <div class="chip-wrap">${shopChips}</div>
+        </div>
+        <div class="field">
+          <label>購入商品（E列）</label>
+          <input type="text" placeholder="例：牛乳、パン、卵" value="${escapeHtml(item.goods || '')}" oninput="parsedItemsState[${idx}].goods = this.value" />
         </div>
         <div class="field" style="margin-bottom:0;">
           <label>支払金額（円）</label>
@@ -992,7 +1014,7 @@
 
   function addParsedRow() {
     const baseShop = parsedItemsState[0] ? parsedItemsState[0].shop : '';
-    parsedItemsState.push({ major: '食費', minor: '内食', shop: baseShop, amount: 0 });
+    parsedItemsState.push({ major: '食費', minor: '内食', shop: baseShop, goods: '', amount: 0 });
     renderParsedItems();
   }
 
@@ -1010,6 +1032,7 @@
         major: it.major,
         minor: it.minor,
         shop: (it.shop || 'その他').trim(),
+        goods: (it.goods || '').trim(),
         amount: Number(it.amount)
       }));
 
@@ -1031,6 +1054,7 @@
     const major = document.getElementById('manualMajor').value;
     const minor = document.getElementById('manualMinor').value;
     const shop = document.getElementById('manualShop').value.trim() || 'その他';
+    const goods = document.getElementById('manualGoods').value.trim();
     const amount = Number(document.getElementById('manualAmount').value);
 
     if (!amount || amount <= 0) {
@@ -1038,7 +1062,8 @@
       return;
     }
 
-    const item = { date: dateVal, major, minor, shop, amount };
+    const item = { date: dateVal, major, minor, shop, goods, amount };
+    document.getElementById('manualGoods').value = '';
     document.getElementById('manualAmount').value = '';
     applyOptimisticAdd([item]);
     showToast('✅ 支出を登録しました！');
@@ -1087,6 +1112,7 @@
           major: it.major,
           minor: it.minor,
           shop: it.shop,
+          goods: it.goods || '',
           amount: Number(it.amount) || 0
         });
       }
@@ -1117,9 +1143,10 @@
 
     listEl.innerHTML = currentHistoryItems.map(it => `
       <div class="history-item ${it.pending ? 'pending' : ''}" onclick='${it.pending ? '' : `openEditModal(${JSON.stringify(it)})`}'>
-        <div>
+        <div style="flex:1; min-width:0;">
           <div class="h-meta">${it.date}<span class="h-cat">${escapeHtml(it.major)} / ${escapeHtml(it.minor)}</span></div>
           <div class="h-shop">${escapeHtml(it.shop)} ${it.pending ? '<span style="font-size:11px;color:var(--subtext);">（シート反映中...）</span>' : ''}</div>
+          ${it.goods ? `<div class="h-goods">🛒 ${escapeHtml(it.goods)}</div>` : ''}
         </div>
         <div class="h-amount">¥${Number(it.amount).toLocaleString()}</div>
       </div>
@@ -1161,6 +1188,7 @@
     updateMinorOptions('editMajor', 'editMinor');
     document.getElementById('editMinor').value = item.minor;
     document.getElementById('editShop').value = item.shop;
+    document.getElementById('editGoods').value = item.goods || '';
     document.getElementById('editAmount').value = item.amount;
     document.getElementById('editModal').classList.add('show');
   }
@@ -1177,6 +1205,7 @@
       major: document.getElementById('editMajor').value,
       minor: document.getElementById('editMinor').value,
       shop: document.getElementById('editShop').value.trim() || 'その他',
+      goods: document.getElementById('editGoods').value.trim(),
       amount: Number(document.getElementById('editAmount').value)
     };
 
