@@ -79,12 +79,11 @@
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: #ffd166;
+      background: #6ee7b7;
     }
-    .status-dot.ready { background: #6ee7b7; }
-    .status-dot.syncing { background: #93c5fd; animation: pulse 1s infinite; }
+    .status-dot.syncing { background: #fde047; animation: pulse 0.8s infinite; }
 
-    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
     .month-summary {
       margin-top: 12px;
@@ -396,7 +395,7 @@
       cursor: pointer;
     }
     .history-item:last-child { border-bottom: none; }
-    .history-item.pending { opacity: 0.65; }
+    .history-item.pending { opacity: 0.7; }
 
     .h-meta {
       font-size: 11px;
@@ -440,20 +439,20 @@
 
     .spinner-card {
       background: #fff;
-      padding: 24px 28px;
+      padding: 22px 26px;
       border-radius: 18px;
       text-align: center;
       box-shadow: 0 10px 30px rgba(0,0,0,0.18);
     }
 
     .spinner {
-      width: 36px;
-      height: 36px;
+      width: 34px;
+      height: 34px;
       border: 4px solid #f7d6df;
       border-top-color: var(--primary);
       border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-      margin: 0 auto 12px;
+      animation: spin 0.7s linear infinite;
+      margin: 0 auto 10px;
     }
 
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -465,12 +464,12 @@
       transform: translateX(-50%) translateY(80px);
       background: #2d2427;
       color: #fff;
-      padding: 12px 20px;
+      padding: 11px 20px;
       border-radius: 999px;
       font-size: 14px;
       font-weight: 600;
       box-shadow: 0 6px 20px rgba(0,0,0,0.2);
-      transition: transform 0.25s ease;
+      transition: transform 0.2s ease;
       z-index: 120;
       white-space: nowrap;
     }
@@ -497,7 +496,7 @@
     </div>
     <div class="status-badge">
       <span id="statusDot" class="status-dot"></span>
-      <span id="statusText">接続中...</span>
+      <span id="statusText">準備OK</span>
     </div>
   </div>
   <div class="month-summary">
@@ -604,7 +603,7 @@
           <strong style="font-size:15px;">📋 直近の登録履歴</strong>
           <div style="font-size:11px; color:var(--subtext); margin-top:2px;">タップで金額・項目の編集や削除ができます</div>
         </div>
-        <button class="btn btn-ghost" onclick="loadRecentHistory()">🔄 更新</button>
+        <button class="btn btn-ghost" onclick="loadRecentHistory(false, true)">🔄 更新</button>
       </div>
       <div id="historyList">
         <div style="text-align:center; color:var(--subtext); padding:16px 0; font-size:13px;">読み込み中...</div>
@@ -651,11 +650,11 @@
   </div>
 </div>
 
-<!-- ローディング（AI読み取り時のみ表示） -->
+<!-- ローディング -->
 <div id="loadingOverlay" class="overlay">
   <div class="spinner-card">
     <div class="spinner"></div>
-    <div id="loadingText" style="font-weight:700; font-size:14px;">AI読み取り中...</div>
+    <div id="loadingText" style="font-weight:700; font-size:14px;">AI高速読み取り中...</div>
   </div>
 </div>
 
@@ -664,6 +663,10 @@
 <script>
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbxDOMAiXPkb4-Dz6IfGcVySgzDucoKZMXz1yttbSFiH-jX0nOju6mcj_f_0NQX_m9ju/exec';
   const SECRET_TOKEN = 'tomoko-kakeibo-2026';
+
+  // スマホから直接 Gemini API を叩く（GAS経由の遅延を完全カット）
+  const GEMINI_API_KEY = 'AIzaSyBBYPnjv3eBMUnQd83B0k7uGnvqIJ1qEfQ';
+  const DIRECT_GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
 
   let CATEGORY_MASTER = {
     '食費': ['内食', '外食', 'お菓子', '離乳食'],
@@ -692,6 +695,7 @@
   let parsedItemsState = [];
   let currentMonthTotal = 0;
   let currentHistoryItems = [];
+  let isSyncingNow = false;
 
   window.addEventListener('DOMContentLoaded', () => {
     generateAppIcons();
@@ -704,8 +708,11 @@
     populateMajorSelect('editMajor');
     renderShopChips('manualChipWrap', 'manualShop');
 
-    // 起動時に1回の通信でマスタ＋今月合計＋履歴を同時取得
-    fastInit();
+    // 1. まずローカルキャッシュから0.01秒で即描画
+    restoreFromLocalCache();
+
+    // 2. 裏側で最新データを静かに同期
+    loadRecentHistory(true, false);
   });
 
   function generateAppIcons() {
@@ -754,39 +761,43 @@
     ctx.closePath();
   }
 
-  function setStatus(state, text) {
+  function setStatus(syncing, text) {
     const dot = document.getElementById('statusDot');
-    dot.className = 'status-dot ' + state;
+    dot.className = syncing ? 'status-dot syncing' : 'status-dot';
     document.getElementById('statusText').textContent = text;
   }
 
-  // 1回の通信で初期マスタ＋今月合計＋履歴を同時取得
-  async function fastInit() {
+  function saveToLocalCache() {
+    try {
+      const ym = getCurrentYearMonth();
+      localStorage.setItem('TOMOKO_CACHE_' + ym, JSON.stringify({
+        monthTotal: currentMonthTotal,
+        items: currentHistoryItems,
+        shops: SHOP_LIST
+      }));
+    } catch (e) {}
+  }
+
+  function restoreFromLocalCache() {
     const ym = getCurrentYearMonth();
     document.getElementById('currentYmLabel').textContent = `${ym.slice(0,4)}年${Number(ym.slice(4))}月の支出合計`;
-
     try {
-      const res = await fetch(`${GAS_URL}?action=init&ym=${ym}&token=${encodeURIComponent(SECRET_TOKEN)}`);
-      const json = await res.json();
-      if (json.status === 'ok') {
-        if (json.categories) CATEGORY_MASTER = json.categories;
-        if (json.shops && json.shops.length) {
-          SHOP_LIST = json.shops;
+      const raw = localStorage.getItem('TOMOKO_CACHE_' + ym);
+      if (raw) {
+        const data = JSON.parse(raw);
+        currentMonthTotal = Number(data.monthTotal) || 0;
+        currentHistoryItems = data.items || [];
+        if (data.shops && data.shops.length) {
+          SHOP_LIST = data.shops;
           renderShopChips('manualChipWrap', 'manualShop');
         }
-        if (json.rows) {
-          currentMonthTotal = Number(json.rows.monthTotal) || 0;
-          currentHistoryItems = json.rows.items || [];
-          renderHistoryUI();
-        }
-        setStatus('ready', '準備OK');
+        renderHistoryUI();
       }
-    } catch (e) {
-      setStatus('', 'オフライン');
-    }
+    } catch (e) {}
   }
 
   function triggerCamera() {
+    // カメラ起動と同時にGASを裏で起こしておく
     fetch(`${GAS_URL}?action=ping&token=${encodeURIComponent(SECRET_TOKEN)}`).catch(() => {});
     document.getElementById('cameraInput').click();
   }
@@ -850,31 +861,17 @@
     }
   }
 
-  // 長辺720px・画質0.65に高速圧縮してGeminiへ送信
+  // 【爆速化】スマホから直接 Gemini API を叩いてレシート解析（GAS中継なし）
   async function handleImageSelected(event) {
     const file = event.target.files[0];
     if (!file) return;
     event.target.value = '';
 
-    showLoading('AI読み取り中...');
+    showLoading('AI高速読み取り中...');
     try {
       const base64Data = await compressImageToBase64(file, 720, 0.65);
-      const res = await fetch(GAS_URL, {
-        method: 'POST',
-        body: JSON.stringify({
-          token: SECRET_TOKEN,
-          action: 'analyze',
-          imageBase64: base64Data,
-          mimeType: 'image/jpeg'
-        })
-      });
+      const data = await callGeminiDirect(base64Data);
 
-      const json = await res.json();
-      if (json.status !== 'ok') {
-        throw new Error(json.message || '解析に失敗しました');
-      }
-
-      const data = json.data;
       document.getElementById('parsedDate').value = data.date || getTodayString();
       parsedItemsState = (data.items && data.items.length > 0)
         ? data.items
@@ -888,6 +885,73 @@
     } finally {
       hideLoading();
     }
+  }
+
+  async function callGeminiDirect(base64Data) {
+    const prompt = `日本のレシート画像からJSONのみ出力してください。
+形式:{"date":"YYYY-MM-DD","shop":"店名","items":[{"major":"大項目","minor":"中項目","shop":"店名","amount":1234,"memo":"品目"}]}
+ルール:
+- date:印字日付(不明なら${getTodayString()})。
+- shop:次のリストに一致する店なら必ずリスト表記に統一(${SHOP_LIST.join(',')})。
+- major/minorは次の定義から選択:
+${Object.entries(CATEGORY_MASTER).map(([k, v]) => `${k}:[${v.join(',')}]`).join('/')}
+- カテゴリが混在する場合は税込・割引後の金額をカテゴリごとに合算してitemsを分ける。`;
+
+    const payload = {
+      contents: [{
+        parts: [
+          { text: prompt },
+          { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
+        ]
+      }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json'
+      }
+    };
+
+    let lastErr = '';
+    for (let i = 0; i < DIRECT_GEMINI_MODELS.length; i++) {
+      const model = DIRECT_GEMINI_MODELS[i];
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`;
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (res.ok) {
+        const parsed = await res.json();
+        const rawText = parsed.candidates[0].content.parts[0].text;
+        const result = JSON.parse(rawText.replace(/```json|```/g, '').trim());
+
+        if (!Array.isArray(result.items)) result.items = [];
+        result.items = result.items.map(it => {
+          const major = CATEGORY_MASTER[it.major] ? it.major : 'その他';
+          const validMinors = CATEGORY_MASTER[major];
+          const minor = validMinors.includes(it.minor) ? it.minor : validMinors[0];
+          return {
+            date: result.date || getTodayString(),
+            major: major,
+            minor: minor,
+            shop: (it.shop || result.shop || 'その他').trim(),
+            amount: Math.round(Number(it.amount) || 0),
+            memo: it.memo || ''
+          };
+        });
+        return result;
+      }
+
+      lastErr = `${model}(${res.status})`;
+      if (res.status === 503 || res.status === 429 || res.status === 404) {
+        continue;
+      }
+      const errBody = await res.text();
+      throw new Error(`Gemini APIエラー ${lastErr}: ${errBody}`);
+    }
+
+    throw new Error(`AIサーバーが混み合っています。もう一度お試しください (${lastErr})`);
   }
 
   function compressImageToBase64(file, maxSide, quality) {
@@ -994,7 +1058,7 @@
     renderParsedItems();
   }
 
-  // 【高速化】楽観的UI：押した瞬間に画面・合計・履歴を即反映し、裏側でGASに保存
+  // 登録ボタン押下：0秒で即画面反映＋裏側でシート保存
   async function submitParsedItems() {
     const dateVal = document.getElementById('parsedDate').value || getTodayString();
     const payloadItems = parsedItemsState
@@ -1012,39 +1076,14 @@
       return;
     }
 
-    // 1. 画面を即座にリセット＆履歴へ即時追加（待ち時間ゼロ）
     document.getElementById('parsedResultCard').classList.add('hidden');
     parsedItemsState = [];
     applyOptimisticAdd(payloadItems);
     showToast(`✅ ${payloadItems.length}件を登録しました！`);
 
-    // 2. バックグラウンドでスプレッドシートへ書き込み
-    setStatus('syncing', '保存中...');
-    try {
-      const res = await fetch(GAS_URL, {
-        method: 'POST',
-        body: JSON.stringify({
-          token: SECRET_TOKEN,
-          action: 'register',
-          items: payloadItems
-        })
-      });
-      const json = await res.json();
-      if (json.status !== 'ok') throw new Error(json.message);
-
-      // 正確な行番号（rowIndex）を反映
-      if (json.saved) {
-        replacePendingItems(json.saved);
-      }
-      setStatus('ready', '準備OK');
-    } catch (err) {
-      setStatus('', '保存失敗');
-      alert('シート保存エラー: ' + err.message);
-      loadRecentHistory(true);
-    }
+    await syncRegisterToSheet(payloadItems);
   }
 
-  // 【高速化】手入力も押した瞬間に即反映
   async function submitManualItem() {
     const dateVal = document.getElementById('manualDate').value || getTodayString();
     const major = document.getElementById('manualMajor').value;
@@ -1058,21 +1097,23 @@
     }
 
     const item = { date: dateVal, major, minor, shop, amount };
-
-    // 1. 入力欄をクリア＆画面へ即反映（待ち時間ゼロ）
     document.getElementById('manualAmount').value = '';
     applyOptimisticAdd([item]);
     showToast('✅ 支出を登録しました！');
 
-    // 2. バックグラウンドでシート保存
-    setStatus('syncing', '保存中...');
+    await syncRegisterToSheet([item]);
+  }
+
+  async function syncRegisterToSheet(items) {
+    isSyncingNow = true;
+    setStatus(true, 'シート同期中...');
     try {
       const res = await fetch(GAS_URL, {
         method: 'POST',
         body: JSON.stringify({
           token: SECRET_TOKEN,
           action: 'register',
-          items: [item]
+          items: items
         })
       });
       const json = await res.json();
@@ -1081,11 +1122,12 @@
       if (json.saved) {
         replacePendingItems(json.saved);
       }
-      setStatus('ready', '準備OK');
+      setStatus(false, '準備OK');
     } catch (err) {
-      setStatus('', '保存失敗');
+      setStatus(false, '保存失敗');
       alert('シート保存エラー: ' + err.message);
-      loadRecentHistory(true);
+    } finally {
+      isSyncingNow = false;
     }
   }
 
@@ -1108,6 +1150,7 @@
       }
     });
     renderHistoryUI();
+    saveToLocalCache();
   }
 
   function replacePendingItems(savedList) {
@@ -1119,6 +1162,7 @@
       }
     });
     renderHistoryUI();
+    saveToLocalCache();
   }
 
   function renderHistoryUI() {
@@ -1133,14 +1177,15 @@
       <div class="history-item ${it.pending ? 'pending' : ''}" onclick='${it.pending ? '' : `openEditModal(${JSON.stringify(it)})`}'>
         <div>
           <div class="h-meta">${it.date}<span class="h-cat">${escapeHtml(it.major)} / ${escapeHtml(it.minor)}</span></div>
-          <div class="h-shop">${escapeHtml(it.shop)} ${it.pending ? '<span style="font-size:11px;color:var(--subtext);">（保存中...）</span>' : ''}</div>
+          <div class="h-shop">${escapeHtml(it.shop)} ${it.pending ? '<span style="font-size:11px;color:var(--subtext);">（シート反映中...）</span>' : ''}</div>
         </div>
         <div class="h-amount">¥${Number(it.amount).toLocaleString()}</div>
       </div>
     `).join('');
   }
 
-  async function loadRecentHistory(silent = false) {
+  async function loadRecentHistory(silent = false, force = false) {
+    if (isSyncingNow && !force) return;
     const ym = getCurrentYearMonth();
     document.getElementById('currentYmLabel').textContent = `${ym.slice(0,4)}年${Number(ym.slice(4))}月の支出合計`;
 
@@ -1149,9 +1194,18 @@
       const json = await res.json();
       if (json.status !== 'ok') return;
 
-      currentMonthTotal = (json.rows && typeof json.rows.monthTotal === 'number') ? json.rows.monthTotal : 0;
-      currentHistoryItems = (json.rows && json.rows.items) ? json.rows.items : [];
-      renderHistoryUI();
+      // 保存処理中でなければ最新サーバー状態で上書き
+      if (!isSyncingNow) {
+        currentMonthTotal = (json.rows && typeof json.rows.monthTotal === 'number') ? json.rows.monthTotal : 0;
+        currentHistoryItems = (json.rows && json.rows.items) ? json.rows.items : [];
+        if (json.shops && json.shops.length) {
+          SHOP_LIST = json.shops;
+          renderShopChips('manualChipWrap', 'manualShop');
+        }
+        renderHistoryUI();
+        saveToLocalCache();
+      }
+      if (!silent) showToast('最新の状態に更新しました');
     } catch (e) {
       if (!silent) showToast('履歴の取得に失敗しました');
     }
@@ -1186,7 +1240,8 @@
     };
 
     closeEditModal();
-    setStatus('syncing', '更新中...');
+    isSyncingNow = true;
+    setStatus(true, '更新中...');
     try {
       const res = await fetch(GAS_URL, {
         method: 'POST',
@@ -1194,11 +1249,13 @@
       });
       const json = await res.json();
       if (json.status !== 'ok') throw new Error(json.message);
+      isSyncingNow = false;
       showToast('✅ 更新しました');
-      await loadRecentHistory(true);
-      setStatus('ready', '準備OK');
+      await loadRecentHistory(true, true);
+      setStatus(false, '準備OK');
     } catch (err) {
-      setStatus('', 'エラー');
+      isSyncingNow = false;
+      setStatus(false, 'エラー');
       alert('更新エラー: ' + err.message);
     }
   }
@@ -1209,7 +1266,8 @@
     const rowIndex = Number(document.getElementById('editRowIndex').value);
 
     closeEditModal();
-    setStatus('syncing', '削除中...');
+    isSyncingNow = true;
+    setStatus(true, '削除中...');
     try {
       const res = await fetch(GAS_URL, {
         method: 'POST',
@@ -1217,11 +1275,13 @@
       });
       const json = await res.json();
       if (json.status !== 'ok') throw new Error(json.message);
+      isSyncingNow = false;
       showToast('🗑 削除しました');
-      await loadRecentHistory(true);
-      setStatus('ready', '準備OK');
+      await loadRecentHistory(true, true);
+      setStatus(false, '準備OK');
     } catch (err) {
-      setStatus('', 'エラー');
+      isSyncingNow = false;
+      setStatus(false, 'エラー');
       alert('削除エラー: ' + err.message);
     }
   }
@@ -1281,7 +1341,7 @@
     const el = document.getElementById('toast');
     el.textContent = msg;
     el.classList.add('show');
-    setTimeout(() => el.classList.remove('show'), 2400);
+    setTimeout(() => el.classList.remove('show'), 2200);
   }
 
   function escapeHtml(str) {
