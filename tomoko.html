@@ -497,6 +497,9 @@
 </head>
 <body>
 
+<!-- 入力欄タップ時に開く店名候補リスト（datalist） -->
+<datalist id="shopDatalist"></datalist>
+
 <header>
   <div class="header-top">
     <div class="app-title">
@@ -576,8 +579,8 @@
       </div>
 
       <div class="field">
-        <label>小項目（店名）※チップをタップまたは直接入力</label>
-        <input type="text" id="manualShop" placeholder="例：ライフ、セブンイレブン" oninput="highlightShopChips('manualChipWrap', this.value)" />
+        <label>小項目（店名）※欄を押して選択／チップ／直接入力</label>
+        <input type="text" id="manualShop" list="shopDatalist" placeholder="押して選択、または直接入力" oninput="highlightShopChips('manualChipWrap', this.value)" />
         <div id="manualChipWrap" class="chip-wrap"></div>
       </div>
 
@@ -648,8 +651,9 @@
       </div>
     </div>
     <div class="field">
-      <label>小項目（店名）</label>
-      <input type="text" id="editShop" />
+      <label>小項目（店名）※欄を押して選択／チップ／直接入力</label>
+      <input type="text" id="editShop" list="shopDatalist" oninput="highlightShopChips('editChipWrap', this.value)" />
+      <div id="editChipWrap" class="chip-wrap"></div>
     </div>
     <div class="field">
       <label>購入商品（E列）</label>
@@ -720,11 +724,23 @@
     populateMajorSelect('manualMajor');
     updateMinorOptions('manualMajor', 'manualMinor');
     populateMajorSelect('editMajor');
-    renderShopChips('manualChipWrap', 'manualShop');
+    refreshShopControls();
 
     restoreFromLocalCache();
     loadRecentHistory(true, false);
   });
+
+  function refreshShopControls() {
+    updateShopDatalist();
+    renderShopChips('manualChipWrap', 'manualShop');
+    renderShopChips('editChipWrap', 'editShop');
+  }
+
+  function updateShopDatalist() {
+    const dl = document.getElementById('shopDatalist');
+    if (!dl) return;
+    dl.innerHTML = SHOP_LIST.map(s => `<option value="${escapeHtml(s)}">`).join('');
+  }
 
   function generateAppIcons() {
     const canvas = document.createElement('canvas');
@@ -800,7 +816,7 @@
         currentHistoryItems = data.items || [];
         if (data.shops && data.shops.length) {
           SHOP_LIST = data.shops;
-          renderShopChips('manualChipWrap', 'manualShop');
+          refreshShopControls();
         }
         renderHistoryUI();
       }
@@ -984,9 +1000,9 @@
           </div>
         </div>
         <div class="field">
-          <label>小項目（店名）</label>
-          <input type="text" value="${escapeHtml(item.shop || '')}" oninput="parsedItemsState[${idx}].shop = this.value" />
-          <div class="chip-wrap">${shopChips}</div>
+          <label>小項目（店名）※欄を押して選択／チップ／直接入力</label>
+          <input type="text" list="shopDatalist" placeholder="押して選択、または直接入力" value="${escapeHtml(item.shop || '')}" oninput="updateParsedShopInput(${idx}, this.value)" />
+          <div id="parsedChipWrap_${idx}" class="chip-wrap">${shopChips}</div>
         </div>
         <div class="field">
           <label>購入商品（E列）</label>
@@ -999,6 +1015,11 @@
       `;
       container.appendChild(div);
     });
+  }
+
+  function updateParsedShopInput(idx, val) {
+    parsedItemsState[idx].shop = val;
+    highlightShopChips(`parsedChipWrap_${idx}`, val);
   }
 
   function changeParsedMajor(idx, newMajor) {
@@ -1168,7 +1189,7 @@
         currentHistoryItems = (json.rows && json.rows.items) ? json.rows.items : [];
         if (json.shops && json.shops.length) {
           SHOP_LIST = json.shops;
-          renderShopChips('manualChipWrap', 'manualShop');
+          refreshShopControls();
         }
         renderHistoryUI();
         saveToLocalCache();
@@ -1188,6 +1209,7 @@
     updateMinorOptions('editMajor', 'editMinor');
     document.getElementById('editMinor').value = item.minor;
     document.getElementById('editShop').value = item.shop;
+    highlightShopChips('editChipWrap', item.shop);
     document.getElementById('editGoods').value = item.goods || '';
     document.getElementById('editAmount').value = item.amount;
     document.getElementById('editModal').classList.add('show');
@@ -1272,6 +1294,7 @@
 
   function renderShopChips(wrapId, inputId) {
     const wrap = document.getElementById(wrapId);
+    if (!wrap) return;
     wrap.innerHTML = SHOP_LIST.map(s =>
       `<span class="chip" onclick="selectManualShop('${inputId}', '${wrapId}', '${s}')">${s}</span>`
     ).join('');
