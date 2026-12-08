@@ -410,6 +410,17 @@
       margin-left: 4px;
     }
 
+    .h-pay {
+      display: inline-block;
+      background: #f2eef6;
+      color: #5d4b7a;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+      margin-left: 4px;
+    }
+
     .h-amount {
       font-size: 16px;
       font-weight: 800;
@@ -565,7 +576,16 @@
       </div>
 
       <div class="field">
-        <label>支払金額（円）</label>
+        <label>支払方法（F列）</label>
+        <div class="grid-2">
+          <select id="manualPaySelect" class="shop-select" onchange="onPayDropdownChange(this.value, 'manualPayment', 'manualPayChipWrap')"></select>
+          <input type="text" id="manualPayment" placeholder="直接入力" oninput="syncPayControlsFromText(this.value, 'manualPaySelect', 'manualPayChipWrap')" />
+        </div>
+        <div id="manualPayChipWrap" class="chip-wrap"></div>
+      </div>
+
+      <div class="field">
+        <label>支払金額（円・G列）</label>
         <input type="number" id="manualAmount" inputmode="numeric" placeholder="0" />
       </div>
 
@@ -593,7 +613,7 @@
       <div class="history-section-header">
         <div>
           <strong style="font-size:15px;">📋 直近の登録履歴</strong>
-          <div style="font-size:11px; color:var(--subtext); margin-top:2px;">タップで金額・項目・商品の編集や削除ができます</div>
+          <div style="font-size:11px; color:var(--subtext); margin-top:2px;">タップで金額・項目・商品・支払方法の編集や削除ができます</div>
         </div>
         <button class="btn btn-ghost" onclick="loadRecentHistory(false, true)">🔄 更新</button>
       </div>
@@ -638,7 +658,15 @@
       <input type="text" id="editGoods" placeholder="例：牛乳、パン、卵" />
     </div>
     <div class="field">
-      <label>支払金額（円）</label>
+      <label>支払方法（F列）</label>
+      <div class="grid-2">
+        <select id="editPaySelect" class="shop-select" onchange="onPayDropdownChange(this.value, 'editPayment', 'editPayChipWrap')"></select>
+        <input type="text" id="editPayment" placeholder="直接入力" oninput="syncPayControlsFromText(this.value, 'editPaySelect', 'editPayChipWrap')" />
+      </div>
+      <div id="editPayChipWrap" class="chip-wrap"></div>
+    </div>
+    <div class="field">
+      <label>支払金額（円・G列）</label>
       <input type="number" id="editAmount" inputmode="numeric" />
     </div>
 
@@ -688,6 +716,10 @@
     'ひらぱー', '英会話', '知育教室', 'キッズデュオ', 'ダンス', '森塾'
   ];
 
+  const PAYMENT_LIST = [
+    '三菱UFJ', 'オリコカード', 'D払い', '現金'
+  ];
+
   let parsedItemsState = [];
   let currentMonthTotal = 0;
   let currentHistoryItems = [];
@@ -705,12 +737,10 @@
 
     restoreFromLocalCache();
     refreshShopControls();
+    refreshPaymentControls();
     loadRecentHistory(true, false);
   });
 
-  /**
-   * 直近の登録履歴（新しい順）に登場する店名を先頭に並べ、残りのマスタ店名を後ろに繋げる
-   */
   function getOrderedShopList() {
     const ordered = [];
     const seen = new Set();
@@ -743,6 +773,14 @@
     return firstOpt + listOpts;
   }
 
+  function buildPaymentSelectOptionsHtml(selectedVal = '') {
+    const firstOpt = `<option value="">▼ 支払方法を選択</option>`;
+    const listOpts = PAYMENT_LIST.map(p =>
+      `<option value="${escapeHtml(p)}" ${p === selectedVal ? 'selected' : ''}>${escapeHtml(p)}</option>`
+    ).join('');
+    return firstOpt + listOpts;
+  }
+
   function refreshShopControls() {
     const manualSelect = document.getElementById('manualShopSelect');
     const manualInput = document.getElementById('manualShop');
@@ -770,6 +808,30 @@
     }
   }
 
+  function refreshPaymentControls() {
+    const manualSelect = document.getElementById('manualPaySelect');
+    const manualInput = document.getElementById('manualPayment');
+    if (manualSelect) {
+      manualSelect.innerHTML = buildPaymentSelectOptionsHtml(manualInput ? manualInput.value : '');
+    }
+
+    const editSelect = document.getElementById('editPaySelect');
+    const editInput = document.getElementById('editPayment');
+    if (editSelect) {
+      editSelect.innerHTML = buildPaymentSelectOptionsHtml(editInput ? editInput.value : '');
+    }
+
+    renderPaymentChips('manualPayChipWrap', 'manualPayment', 'manualPaySelect');
+    renderPaymentChips('editPayChipWrap', 'editPayment', 'editPaySelect');
+
+    if (manualInput && manualInput.value) {
+      highlightShopChips('manualPayChipWrap', manualInput.value);
+    }
+    if (editInput && editInput.value) {
+      highlightShopChips('editPayChipWrap', editInput.value);
+    }
+  }
+
   function onShopDropdownChange(selectedVal, inputId, wrapId) {
     if (!selectedVal) return;
     document.getElementById(inputId).value = selectedVal;
@@ -780,6 +842,20 @@
     const sel = document.getElementById(selectId);
     if (sel) {
       sel.value = getOrderedShopList().includes(val) ? val : '';
+    }
+    highlightShopChips(wrapId, val);
+  }
+
+  function onPayDropdownChange(selectedVal, inputId, wrapId) {
+    if (!selectedVal) return;
+    document.getElementById(inputId).value = selectedVal;
+    highlightShopChips(wrapId, selectedVal);
+  }
+
+  function syncPayControlsFromText(val, selectId, wrapId) {
+    const sel = document.getElementById(selectId);
+    if (sel) {
+      sel.value = PAYMENT_LIST.includes(val) ? val : '';
     }
     highlightShopChips(wrapId, val);
   }
@@ -861,6 +937,7 @@
         }
         renderHistoryUI();
         refreshShopControls();
+        refreshPaymentControls();
       }
     } catch (e) {}
   }
@@ -961,7 +1038,7 @@
       document.getElementById('parsedDate').value = data.date || getTodayString();
       parsedItemsState = (data.items && data.items.length > 0)
         ? data.items
-        : [{ major: '食費', minor: '内食', shop: data.shop || '', goods: '', amount: 0 }];
+        : [{ major: '食費', minor: '内食', shop: data.shop || '', goods: '', payment: data.payment || '', amount: 0 }];
 
       renderParsedItems();
       document.getElementById('parsedResultCard').classList.remove('hidden');
@@ -1024,9 +1101,13 @@
         .join('');
 
       const shopSelectOptions = buildShopSelectOptionsHtml(item.shop || '');
-
       const shopChips = orderedShops.map(s =>
         `<span class="chip ${s === item.shop ? 'selected' : ''}" onclick="selectParsedShop(${idx}, '${escapeHtml(s)}')">${escapeHtml(s)}</span>`
+      ).join('');
+
+      const paySelectOptions = buildPaymentSelectOptionsHtml(item.payment || '');
+      const payChips = PAYMENT_LIST.map(p =>
+        `<span class="chip ${p === item.payment ? 'selected' : ''}" onclick="selectParsedPayment(${idx}, '${escapeHtml(p)}')">${escapeHtml(p)}</span>`
       ).join('');
 
       div.innerHTML = `
@@ -1056,8 +1137,16 @@
           <label>購入商品（E列）</label>
           <input type="text" placeholder="例：牛乳、パン、卵" value="${escapeHtml(item.goods || '')}" oninput="parsedItemsState[${idx}].goods = this.value" />
         </div>
+        <div class="field">
+          <label>支払方法（F列）</label>
+          <div class="grid-2">
+            <select id="parsedPaySelect_${idx}" class="shop-select" onchange="onParsedPayDropdown(${idx}, this.value)">${paySelectOptions}</select>
+            <input type="text" id="parsedPayInput_${idx}" placeholder="直接入力" value="${escapeHtml(item.payment || '')}" oninput="updateParsedPayInput(${idx}, this.value)" />
+          </div>
+          <div id="parsedPayChipWrap_${idx}" class="chip-wrap">${payChips}</div>
+        </div>
         <div class="field" style="margin-bottom:0;">
-          <label>支払金額（円）</label>
+          <label>支払金額（円・G列）</label>
           <input type="number" inputmode="numeric" value="${item.amount || 0}" oninput="parsedItemsState[${idx}].amount = Number(this.value)" />
         </div>
       `;
@@ -1080,6 +1169,21 @@
     highlightShopChips(`parsedChipWrap_${idx}`, val);
   }
 
+  function onParsedPayDropdown(idx, selectedVal) {
+    if (!selectedVal) return;
+    parsedItemsState[idx].payment = selectedVal;
+    const inp = document.getElementById(`parsedPayInput_${idx}`);
+    if (inp) inp.value = selectedVal;
+    highlightShopChips(`parsedPayChipWrap_${idx}`, selectedVal);
+  }
+
+  function updateParsedPayInput(idx, val) {
+    parsedItemsState[idx].payment = val;
+    const sel = document.getElementById(`parsedPaySelect_${idx}`);
+    if (sel) sel.value = PAYMENT_LIST.includes(val) ? val : '';
+    highlightShopChips(`parsedPayChipWrap_${idx}`, val);
+  }
+
   function changeParsedMajor(idx, newMajor) {
     parsedItemsState[idx].major = newMajor;
     parsedItemsState[idx].minor = (CATEGORY_MASTER[newMajor] || [''])[0];
@@ -1091,9 +1195,15 @@
     renderParsedItems();
   }
 
+  function selectParsedPayment(idx, payName) {
+    parsedItemsState[idx].payment = payName;
+    renderParsedItems();
+  }
+
   function addParsedRow() {
     const baseShop = parsedItemsState[0] ? parsedItemsState[0].shop : '';
-    parsedItemsState.push({ major: '食費', minor: '内食', shop: baseShop, goods: '', amount: 0 });
+    const basePay = parsedItemsState[0] ? parsedItemsState[0].payment : '';
+    parsedItemsState.push({ major: '食費', minor: '内食', shop: baseShop, goods: '', payment: basePay, amount: 0 });
     renderParsedItems();
   }
 
@@ -1112,6 +1222,7 @@
         minor: it.minor,
         shop: (it.shop || 'その他').trim(),
         goods: (it.goods || '').trim(),
+        payment: (it.payment || '').trim(),
         amount: Number(it.amount)
       }));
 
@@ -1134,6 +1245,7 @@
     const minor = document.getElementById('manualMinor').value;
     const shop = document.getElementById('manualShop').value.trim() || 'その他';
     const goods = document.getElementById('manualGoods').value.trim();
+    const payment = document.getElementById('manualPayment').value.trim();
     const amount = Number(document.getElementById('manualAmount').value);
 
     if (!amount || amount <= 0) {
@@ -1141,7 +1253,7 @@
       return;
     }
 
-    const item = { date: dateVal, major, minor, shop, goods, amount };
+    const item = { date: dateVal, major, minor, shop, goods, payment, amount };
     document.getElementById('manualGoods').value = '';
     document.getElementById('manualAmount').value = '';
     applyOptimisticAdd([item]);
@@ -1192,12 +1304,14 @@
           minor: it.minor,
           shop: it.shop,
           goods: it.goods || '',
+          payment: it.payment || '',
           amount: Number(it.amount) || 0
         });
       }
     });
     renderHistoryUI();
     refreshShopControls();
+    refreshPaymentControls();
     saveToLocalCache();
   }
 
@@ -1211,6 +1325,7 @@
     });
     renderHistoryUI();
     refreshShopControls();
+    refreshPaymentControls();
     saveToLocalCache();
   }
 
@@ -1225,7 +1340,11 @@
     listEl.innerHTML = currentHistoryItems.map(it => `
       <div class="history-item ${it.pending ? 'pending' : ''}" onclick='${it.pending ? '' : `openEditModal(${JSON.stringify(it)})`}'>
         <div style="flex:1; min-width:0;">
-          <div class="h-meta">${it.date}<span class="h-cat">${escapeHtml(it.major)} / ${escapeHtml(it.minor)}</span></div>
+          <div class="h-meta">
+            ${it.date}
+            <span class="h-cat">${escapeHtml(it.major)} / ${escapeHtml(it.minor)}</span>
+            ${it.payment ? `<span class="h-pay">${escapeHtml(it.payment)}</span>` : ''}
+          </div>
           <div class="h-shop">${escapeHtml(it.shop)} ${it.pending ? '<span style="font-size:11px;color:var(--subtext);">（シート反映中...）</span>' : ''}</div>
           ${it.goods ? `<div class="h-goods">🛒 ${escapeHtml(it.goods)}</div>` : ''}
         </div>
@@ -1252,6 +1371,7 @@
         }
         renderHistoryUI();
         refreshShopControls();
+        refreshPaymentControls();
         saveToLocalCache();
       }
       if (!silent) showToast('最新の状態に更新しました');
@@ -1271,6 +1391,8 @@
     document.getElementById('editShop').value = item.shop;
     syncShopControlsFromText(item.shop, 'editShopSelect', 'editChipWrap');
     document.getElementById('editGoods').value = item.goods || '';
+    document.getElementById('editPayment').value = item.payment || '';
+    syncPayControlsFromText(item.payment || '', 'editPaySelect', 'editPayChipWrap');
     document.getElementById('editAmount').value = item.amount;
     document.getElementById('editModal').classList.add('show');
   }
@@ -1288,6 +1410,7 @@
       minor: document.getElementById('editMinor').value,
       shop: document.getElementById('editShop').value.trim() || 'その他',
       goods: document.getElementById('editGoods').value.trim(),
+      payment: document.getElementById('editPayment').value.trim(),
       amount: Number(document.getElementById('editAmount').value)
     };
 
@@ -1361,6 +1484,14 @@
     ).join('');
   }
 
+  function renderPaymentChips(wrapId, inputId, selectId) {
+    const wrap = document.getElementById(wrapId);
+    if (!wrap) return;
+    wrap.innerHTML = PAYMENT_LIST.map(p =>
+      `<span class="chip" onclick="selectManualPay('${inputId}', '${selectId}', '${wrapId}', '${escapeHtml(p)}')">${escapeHtml(p)}</span>`
+    ).join('');
+  }
+
   function selectManualShop(inputId, selectId, wrapId, shopName) {
     document.getElementById(inputId).value = shopName;
     if (selectId) {
@@ -1368,6 +1499,15 @@
       if (sel) sel.value = getOrderedShopList().includes(shopName) ? shopName : '';
     }
     highlightShopChips(wrapId, shopName);
+  }
+
+  function selectManualPay(inputId, selectId, wrapId, payName) {
+    document.getElementById(inputId).value = payName;
+    if (selectId) {
+      const sel = document.getElementById(selectId);
+      if (sel) sel.value = PAYMENT_LIST.includes(payName) ? payName : '';
+    }
+    highlightShopChips(wrapId, payName);
   }
 
   function highlightShopChips(wrapId, currentVal) {
