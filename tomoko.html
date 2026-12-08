@@ -146,6 +146,64 @@
       margin-bottom: 8px;
     }
 
+    /* 撮影タブ初期状態：中央配置・押しやすい大型ボタン */
+    .receipt-hero-card {
+      min-height: 295px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 20px 16px;
+    }
+
+    .receipt-hero-card .btn-row {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      max-width: 340px;
+      gap: 14px;
+    }
+
+    .receipt-hero-card .btn-primary {
+      padding: 17px 16px;
+      font-size: 16px;
+      border-radius: 14px;
+      min-height: 58px;
+      gap: 8px;
+    }
+
+    .receipt-hero-card .btn-outline {
+      padding: 14px 16px;
+      font-size: 14.5px;
+      border-radius: 14px;
+      min-height: 48px;
+      width: 100%;
+      gap: 6px;
+    }
+
+    /* 読み取り結果表示中はスリムな横並びバーに切り替え */
+    .receipt-hero-card.compact {
+      min-height: auto;
+      display: block;
+      padding: 11px 12px;
+    }
+
+    .receipt-hero-card.compact .btn-row {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      max-width: none;
+      gap: 8px;
+    }
+
+    .receipt-hero-card.compact .btn-primary,
+    .receipt-hero-card.compact .btn-outline {
+      padding: 10px 8px;
+      font-size: 13px;
+      border-radius: 10px;
+      min-height: auto;
+      gap: 4px;
+    }
+
     .btn-row {
       display: grid;
       grid-template-columns: 1.35fr 1fr;
@@ -529,7 +587,7 @@
 
   <!-- ① レシート撮影タブ -->
   <section id="tab-receipt">
-    <div class="card">
+    <div id="receiptActionCard" class="card receipt-hero-card">
       <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleImageSelected(event)" />
       <input type="file" id="albumInput" accept="image/*" class="hidden" onchange="handleImageSelected(event)" />
 
@@ -871,13 +929,11 @@
 
   function onPayDropdownChange(selectedVal, inputId) {
     if (!selectedVal) return;
-    // プルダウンに該当がある場合は直接入力欄を空欄にする
     document.getElementById(inputId).value = '';
   }
 
   function syncPayControlsFromText(val, selectId) {
     const sel = document.getElementById(selectId);
-    // 直接入力された場合はプルダウンを未選択にして直接入力を優先する
     if (sel && val.trim() !== '') {
       sel.value = '';
     }
@@ -1065,6 +1121,7 @@
 
       renderParsedItems();
       document.getElementById('parsedResultCard').classList.remove('hidden');
+      document.getElementById('receiptActionCard').classList.add('compact');
       showToast('読み取り完了！');
     } catch (err) {
       alert('エラー: ' + err.message);
@@ -1268,6 +1325,7 @@
     }
 
     document.getElementById('parsedResultCard').classList.add('hidden');
+    document.getElementById('receiptActionCard').classList.remove('compact');
     parsedItemsState = [];
     applyOptimisticAdd(payloadItems);
     showToast(`✅ ${payloadItems.length}件を登録しました！`);
