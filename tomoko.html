@@ -259,28 +259,42 @@
       border-color: var(--primary);
     }
 
+    .shop-select {
+      margin-bottom: 6px;
+      background-color: #fff9fb;
+      color: var(--primary-dark);
+      font-weight: 600;
+    }
+
     .grid-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
     }
 
+    /* 直近の履歴順に横1列スクロール配置 */
     .chip-wrap {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       gap: 6px;
       margin-top: 8px;
-      max-height: 135px;
-      overflow-y: auto;
-      padding: 4px 0;
+      overflow-x: auto;
+      padding: 4px 2px 6px;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .chip-wrap::-webkit-scrollbar {
+      display: none;
     }
 
     .chip {
+      flex: 0 0 auto;
+      white-space: nowrap;
       background: #f7eef1;
       color: var(--text);
       border: 1px solid #ead5dc;
       border-radius: 999px;
-      padding: 5px 11px;
+      padding: 6px 12px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
@@ -497,9 +511,6 @@
 </head>
 <body>
 
-<!-- 入力欄タップ時に開く店名候補リスト（datalist） -->
-<datalist id="shopDatalist"></datalist>
-
 <header>
   <div class="header-top">
     <div class="app-title">
@@ -579,8 +590,9 @@
       </div>
 
       <div class="field">
-        <label>小項目（店名）※欄を押して選択／チップ／直接入力</label>
-        <input type="text" id="manualShop" list="shopDatalist" placeholder="押して選択、または直接入力" oninput="highlightShopChips('manualChipWrap', this.value)" />
+        <label>小項目（店名）※縦プルダウン／直近順チップ／直接入力</label>
+        <select id="manualShopSelect" class="shop-select" onchange="onShopDropdownChange(this.value, 'manualShop', 'manualChipWrap')"></select>
+        <input type="text" id="manualShop" placeholder="直接入力することもできます" oninput="syncShopControlsFromText(this.value, 'manualShopSelect', 'manualChipWrap')" />
         <div id="manualChipWrap" class="chip-wrap"></div>
       </div>
 
@@ -651,8 +663,9 @@
       </div>
     </div>
     <div class="field">
-      <label>小項目（店名）※欄を押して選択／チップ／直接入力</label>
-      <input type="text" id="editShop" list="shopDatalist" oninput="highlightShopChips('editChipWrap', this.value)" />
+      <label>小項目（店名）※縦プルダウン／直近順チップ／直接入力</label>
+      <select id="editShopSelect" class="shop-select" onchange="onShopDropdownChange(this.value, 'editShop', 'editChipWrap')"></select>
+      <input type="text" id="editShop" placeholder="直接入力することもできます" oninput="syncShopControlsFromText(this.value, 'editShopSelect', 'editChipWrap')" />
       <div id="editChipWrap" class="chip-wrap"></div>
     </div>
     <div class="field">
@@ -724,22 +737,88 @@
     populateMajorSelect('manualMajor');
     updateMinorOptions('manualMajor', 'manualMinor');
     populateMajorSelect('editMajor');
-    refreshShopControls();
 
     restoreFromLocalCache();
+    refreshShopControls();
     loadRecentHistory(true, false);
   });
 
-  function refreshShopControls() {
-    updateShopDatalist();
-    renderShopChips('manualChipWrap', 'manualShop');
-    renderShopChips('editChipWrap', 'editShop');
+  /**
+   * 直近の登録履歴（新しい順）に登場する店名を先頭に並べ、残りのマスタ店名を後ろに繋げる
+   */
+  function getOrderedShopList() {
+    const ordered = [];
+    const seen = new Set();
+
+    // 1. 直近の履歴順（currentHistoryItems は新しい順に並んでいる）
+    currentHistoryItems.forEach(it => {
+      const s = (it.shop || '').trim();
+      if (s && s !== 'その他' && !seen.has(s)) {
+        seen.add(s);
+        ordered.push(s);
+      }
+    });
+
+    // 2. 履歴にまだ出てきていないマスタ店名を後ろに追加
+    SHOP_LIST.forEach(s => {
+      const trimmed = (s || '').trim();
+      if (trimmed && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        ordered.push(trimmed);
+      }
+    });
+
+    return ordered;
   }
 
-  function updateShopDatalist() {
-    const dl = document.getElementById('shopDatalist');
-    if (!dl) return;
-    dl.innerHTML = SHOP_LIST.map(s => `<option value="${escapeHtml(s)}">`).join('');
+  function buildShopSelectOptionsHtml(selectedVal = '') {
+    const orderedShops = getOrderedShopList();
+    const firstOpt = `<option value="">▼ プルダウンから店名を選択...</option>`;
+    const listOpts = orderedShops.map(s =>
+      `<option value="${escapeHtml(s)}" ${s === selectedVal ? 'selected' : ''}>${escapeHtml(s)}</option>`
+    ).join('');
+    return firstOpt + listOpts;
+  }
+
+  function refreshShopControls() {
+    const manualSelect = document.getElementById('manualShopSelect');
+    const manualInput = document.getElementById('manualShop');
+    if (manualSelect) {
+      manualSelect.innerHTML = buildShopSelectOptionsHtml(manualInput ? manualInput.value : '');
+    }
+
+    const editSelect = document.getElementById('editShopSelect');
+    const editInput = document.getElementById('editShop');
+    if (editSelect) {
+      editSelect.innerHTML = buildShopSelectOptionsHtml(editInput ? editInput.value : '');
+    }
+
+    renderShopChips('manualChipWrap', 'manualShop', 'manualShopSelect');
+    renderShopChips('editChipWrap', 'editShop', 'editShopSelect');
+
+    if (manualInput && manualInput.value) {
+      highlightShopChips('manualChipWrap', manualInput.value);
+    }
+    if (editInput && editInput.value) {
+      highlightShopChips('editChipWrap', editInput.value);
+    }
+    if (parsedItemsState.length > 0) {
+      renderParsedItems();
+    }
+  }
+
+  function onShopDropdownChange(selectedVal, inputId, wrapId) {
+    if (!selectedVal) return;
+    document.getElementById(inputId).value = selectedVal;
+    highlightShopChips(wrapId, selectedVal);
+  }
+
+  function syncShopControlsFromText(val, selectId, wrapId) {
+    const sel = document.getElementById(selectId);
+    if (sel) {
+      sel.value = getOrderedShopList().includes(val) ? val : '';
+    }
+    highlightShopChips(wrapId, val);
   }
 
   function generateAppIcons() {
@@ -816,9 +895,9 @@
         currentHistoryItems = data.items || [];
         if (data.shops && data.shops.length) {
           SHOP_LIST = data.shops;
-          refreshShopControls();
         }
         renderHistoryUI();
+        refreshShopControls();
       }
     } catch (e) {}
   }
@@ -966,6 +1045,7 @@
   function renderParsedItems() {
     const container = document.getElementById('parsedItemsContainer');
     container.innerHTML = '';
+    const orderedShops = getOrderedShopList();
 
     parsedItemsState.forEach((item, idx) => {
       const div = document.createElement('div');
@@ -980,8 +1060,10 @@
         .map(mn => `<option value="${mn}" ${mn === item.minor ? 'selected' : ''}>${mn}</option>`)
         .join('');
 
-      const shopChips = SHOP_LIST.map(s =>
-        `<span class="chip ${s === item.shop ? 'selected' : ''}" onclick="selectParsedShop(${idx}, '${s}')">${s}</span>`
+      const shopSelectOptions = buildShopSelectOptionsHtml(item.shop || '');
+
+      const shopChips = orderedShops.map(s =>
+        `<span class="chip ${s === item.shop ? 'selected' : ''}" onclick="selectParsedShop(${idx}, '${escapeHtml(s)}')">${escapeHtml(s)}</span>`
       ).join('');
 
       div.innerHTML = `
@@ -1000,8 +1082,9 @@
           </div>
         </div>
         <div class="field">
-          <label>小項目（店名）※欄を押して選択／チップ／直接入力</label>
-          <input type="text" list="shopDatalist" placeholder="押して選択、または直接入力" value="${escapeHtml(item.shop || '')}" oninput="updateParsedShopInput(${idx}, this.value)" />
+          <label>小項目（店名）※縦プルダウン／直近順チップ／直接入力</label>
+          <select id="parsedShopSelect_${idx}" class="shop-select" onchange="onParsedShopDropdown(${idx}, this.value)">${shopSelectOptions}</select>
+          <input type="text" id="parsedShopInput_${idx}" placeholder="直接入力することもできます" value="${escapeHtml(item.shop || '')}" oninput="updateParsedShopInput(${idx}, this.value)" />
           <div id="parsedChipWrap_${idx}" class="chip-wrap">${shopChips}</div>
         </div>
         <div class="field">
@@ -1017,8 +1100,18 @@
     });
   }
 
+  function onParsedShopDropdown(idx, selectedVal) {
+    if (!selectedVal) return;
+    parsedItemsState[idx].shop = selectedVal;
+    const inp = document.getElementById(`parsedShopInput_${idx}`);
+    if (inp) inp.value = selectedVal;
+    highlightShopChips(`parsedChipWrap_${idx}`, selectedVal);
+  }
+
   function updateParsedShopInput(idx, val) {
     parsedItemsState[idx].shop = val;
+    const sel = document.getElementById(`parsedShopSelect_${idx}`);
+    if (sel) sel.value = getOrderedShopList().includes(val) ? val : '';
     highlightShopChips(`parsedChipWrap_${idx}`, val);
   }
 
@@ -1139,6 +1232,7 @@
       }
     });
     renderHistoryUI();
+    refreshShopControls();
     saveToLocalCache();
   }
 
@@ -1151,6 +1245,7 @@
       }
     });
     renderHistoryUI();
+    refreshShopControls();
     saveToLocalCache();
   }
 
@@ -1189,9 +1284,9 @@
         currentHistoryItems = (json.rows && json.rows.items) ? json.rows.items : [];
         if (json.shops && json.shops.length) {
           SHOP_LIST = json.shops;
-          refreshShopControls();
         }
         renderHistoryUI();
+        refreshShopControls();
         saveToLocalCache();
       }
       if (!silent) showToast('最新の状態に更新しました');
@@ -1209,7 +1304,7 @@
     updateMinorOptions('editMajor', 'editMinor');
     document.getElementById('editMinor').value = item.minor;
     document.getElementById('editShop').value = item.shop;
-    highlightShopChips('editChipWrap', item.shop);
+    syncShopControlsFromText(item.shop, 'editShopSelect', 'editChipWrap');
     document.getElementById('editGoods').value = item.goods || '';
     document.getElementById('editAmount').value = item.amount;
     document.getElementById('editModal').classList.add('show');
@@ -1292,16 +1387,21 @@
     sel.innerHTML = minors.map(mn => `<option value="${mn}">${mn}</option>`).join('');
   }
 
-  function renderShopChips(wrapId, inputId) {
+  function renderShopChips(wrapId, inputId, selectId) {
     const wrap = document.getElementById(wrapId);
     if (!wrap) return;
-    wrap.innerHTML = SHOP_LIST.map(s =>
-      `<span class="chip" onclick="selectManualShop('${inputId}', '${wrapId}', '${s}')">${s}</span>`
+    const orderedShops = getOrderedShopList();
+    wrap.innerHTML = orderedShops.map(s =>
+      `<span class="chip" onclick="selectManualShop('${inputId}', '${selectId}', '${wrapId}', '${escapeHtml(s)}')">${escapeHtml(s)}</span>`
     ).join('');
   }
 
-  function selectManualShop(inputId, wrapId, shopName) {
+  function selectManualShop(inputId, selectId, wrapId, shopName) {
     document.getElementById(inputId).value = shopName;
+    if (selectId) {
+      const sel = document.getElementById(selectId);
+      if (sel) sel.value = getOrderedShopList().includes(shopName) ? shopName : '';
+    }
     highlightShopChips(wrapId, shopName);
   }
 
