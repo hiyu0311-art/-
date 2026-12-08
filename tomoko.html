@@ -836,13 +836,19 @@
     const manualSelect = document.getElementById('manualPaySelect');
     const manualInput = document.getElementById('manualPayment');
     if (manualSelect) {
-      manualSelect.innerHTML = buildPaymentSelectOptionsHtml(manualInput ? manualInput.value : '');
+      const currentVal = (manualInput && manualInput.value.trim()) ? manualInput.value.trim() : manualSelect.value;
+      const inList = PAYMENT_LIST.includes(currentVal);
+      manualSelect.innerHTML = buildPaymentSelectOptionsHtml(inList ? currentVal : '');
+      if (manualInput) manualInput.value = inList ? '' : currentVal;
     }
 
     const editSelect = document.getElementById('editPaySelect');
     const editInput = document.getElementById('editPayment');
     if (editSelect) {
-      editSelect.innerHTML = buildPaymentSelectOptionsHtml(editInput ? editInput.value : '');
+      const currentVal = (editInput && editInput.value.trim()) ? editInput.value.trim() : editSelect.value;
+      const inList = PAYMENT_LIST.includes(currentVal);
+      editSelect.innerHTML = buildPaymentSelectOptionsHtml(inList ? currentVal : '');
+      if (editInput) editInput.value = inList ? '' : currentVal;
     }
   }
 
@@ -851,7 +857,6 @@
       highlightShopChips(wrapId, document.getElementById(inputId).value);
       return;
     }
-    // プルダウンに該当がある場合は直接入力欄を空欄にする
     document.getElementById(inputId).value = '';
     highlightShopChips(wrapId, selectedVal);
   }
@@ -866,13 +871,15 @@
 
   function onPayDropdownChange(selectedVal, inputId) {
     if (!selectedVal) return;
-    document.getElementById(inputId).value = selectedVal;
+    // プルダウンに該当がある場合は直接入力欄を空欄にする
+    document.getElementById(inputId).value = '';
   }
 
   function syncPayControlsFromText(val, selectId) {
     const sel = document.getElementById(selectId);
-    if (sel) {
-      sel.value = PAYMENT_LIST.includes(val) ? val : '';
+    // 直接入力された場合はプルダウンを未選択にして直接入力を優先する
+    if (sel && val.trim() !== '') {
+      sel.value = '';
     }
   }
 
@@ -1125,7 +1132,10 @@
         `<span class="chip ${s === currentShop ? 'selected' : ''}" onclick="selectParsedShop(${idx}, '${escapeHtml(s)}')">${escapeHtml(s)}</span>`
       ).join('');
 
-      const paySelectOptions = buildPaymentSelectOptionsHtml(item.payment || '');
+      const currentPay = (item.payment || '').trim();
+      const isPayInList = PAYMENT_LIST.includes(currentPay);
+      const paySelectOptions = buildPaymentSelectOptionsHtml(isPayInList ? currentPay : '');
+      const directPayVal = isPayInList ? '' : currentPay;
 
       div.innerHTML = `
         <div class="parsed-header">
@@ -1159,7 +1169,7 @@
             <label>支払方法（F列）</label>
             <div class="grid-2" style="gap:4px;">
               <select id="parsedPaySelect_${idx}" class="shop-select" style="padding:7px 4px; font-size:13px;" onchange="onParsedPayDropdown(${idx}, this.value)">${paySelectOptions}</select>
-              <input type="text" id="parsedPayInput_${idx}" style="padding:7px 6px; font-size:14px;" placeholder="直接入力" value="${escapeHtml(item.payment || '')}" oninput="updateParsedPayInput(${idx}, this.value)" />
+              <input type="text" id="parsedPayInput_${idx}" style="padding:7px 6px; font-size:14px;" placeholder="直接入力" value="${escapeHtml(directPayVal)}" oninput="updateParsedPayInput(${idx}, this.value)" />
             </div>
           </div>
           <div class="field" style="margin-bottom:0;">
@@ -1191,13 +1201,13 @@
     if (!selectedVal) return;
     parsedItemsState[idx].payment = selectedVal;
     const inp = document.getElementById(`parsedPayInput_${idx}`);
-    if (inp) inp.value = selectedVal;
+    if (inp) inp.value = '';
   }
 
   function updateParsedPayInput(idx, val) {
     parsedItemsState[idx].payment = val;
     const sel = document.getElementById(`parsedPaySelect_${idx}`);
-    if (sel) sel.value = PAYMENT_LIST.includes(val) ? val : '';
+    if (sel && val.trim() !== '') sel.value = '';
   }
 
   function changeParsedMajor(idx, newMajor) {
@@ -1227,15 +1237,30 @@
     const dateVal = document.getElementById('parsedDate').value || getTodayString();
     const payloadItems = parsedItemsState
       .filter(it => Number(it.amount) > 0)
-      .map(it => ({
-        date: dateVal,
-        major: it.major,
-        minor: it.minor,
-        shop: (it.shop || 'その他').trim(),
-        goods: (it.goods || '').trim(),
-        payment: (it.payment || '').trim(),
-        amount: Number(it.amount)
-      }));
+      .map((it, idx) => {
+        const directShopEl = document.getElementById(`parsedShopInput_${idx}`);
+        const selectShopEl = document.getElementById(`parsedShopSelect_${idx}`);
+        const resolvedShop = (directShopEl && directShopEl.value.trim())
+          || (selectShopEl && selectShopEl.value.trim())
+          || (it.shop || '').trim()
+          || 'その他';
+
+        const directPayEl = document.getElementById(`parsedPayInput_${idx}`);
+        const selectPayEl = document.getElementById(`parsedPaySelect_${idx}`);
+        const resolvedPay = (directPayEl && directPayEl.value.trim())
+          || (selectPayEl && selectPayEl.value.trim())
+          || (it.payment || '').trim();
+
+        return {
+          date: dateVal,
+          major: it.major,
+          minor: it.minor,
+          shop: resolvedShop,
+          goods: (it.goods || '').trim(),
+          payment: resolvedPay,
+          amount: Number(it.amount)
+        };
+      });
 
     if (payloadItems.length === 0) {
       alert('金額が0円より大きい明細を入力してください');
@@ -1258,7 +1283,9 @@
     const selectedShop = document.getElementById('manualShopSelect').value.trim();
     const shop = directShop || selectedShop || 'その他';
     const goods = document.getElementById('manualGoods').value.trim();
-    const payment = document.getElementById('manualPayment').value.trim();
+    const directPay = document.getElementById('manualPayment').value.trim();
+    const selectedPay = document.getElementById('manualPaySelect').value.trim();
+    const payment = directPay || selectedPay;
     const amount = Number(document.getElementById('manualAmount').value);
 
     if (!amount || amount <= 0) {
@@ -1400,14 +1427,18 @@
     document.getElementById('editMinor').value = item.minor;
 
     const shopVal = (item.shop || '').trim();
-    const inList = getOrderedShopList().includes(shopVal);
-    document.getElementById('editShopSelect').value = inList ? shopVal : '';
-    document.getElementById('editShop').value = inList ? '' : shopVal;
+    const inShopList = getOrderedShopList().includes(shopVal);
+    document.getElementById('editShopSelect').value = inShopList ? shopVal : '';
+    document.getElementById('editShop').value = inShopList ? '' : shopVal;
     highlightShopChips('editChipWrap', shopVal);
 
     document.getElementById('editGoods').value = item.goods || '';
-    document.getElementById('editPayment').value = item.payment || '';
-    syncPayControlsFromText(item.payment || '', 'editPaySelect');
+
+    const payVal = (item.payment || '').trim();
+    const inPayList = PAYMENT_LIST.includes(payVal);
+    document.getElementById('editPaySelect').value = inPayList ? payVal : '';
+    document.getElementById('editPayment').value = inPayList ? '' : payVal;
+
     document.getElementById('editAmount').value = item.amount;
     document.getElementById('editModal').classList.add('show');
   }
@@ -1421,13 +1452,16 @@
     const rowIndex = Number(document.getElementById('editRowIndex').value);
     const directShop = document.getElementById('editShop').value.trim();
     const selectedShop = document.getElementById('editShopSelect').value.trim();
+    const directPay = document.getElementById('editPayment').value.trim();
+    const selectedPay = document.getElementById('editPaySelect').value.trim();
+
     const item = {
       date: document.getElementById('editDate').value,
       major: document.getElementById('editMajor').value,
       minor: document.getElementById('editMinor').value,
       shop: directShop || selectedShop || 'その他',
       goods: document.getElementById('editGoods').value.trim(),
-      payment: document.getElementById('editPayment').value.trim(),
+      payment: directPay || selectedPay,
       amount: Number(document.getElementById('editAmount').value)
     };
 
@@ -1502,7 +1536,6 @@
   }
 
   function selectManualShop(inputId, selectId, wrapId, shopName) {
-    // プルダウンに該当がある場合は直接入力欄を空欄にする
     document.getElementById(inputId).value = '';
     if (selectId) {
       const sel = document.getElementById(selectId);
