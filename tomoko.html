@@ -216,7 +216,8 @@
     input[type="number"],
     select {
       width: 100%;
-      padding: 11px 12px;
+      min-width: 0;
+      padding: 11px 10px;
       font-size: 16px;
       border: 1.5px solid var(--border);
       border-radius: 12px;
@@ -230,7 +231,6 @@
     }
 
     .shop-select {
-      margin-bottom: 6px;
       background-color: #fff9fb;
       color: var(--primary-dark);
       font-weight: 600;
@@ -239,7 +239,7 @@
     .grid-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 10px;
+      gap: 8px;
     }
 
     /* 直近の履歴順に横1列スクロール配置 */
@@ -551,9 +551,11 @@
       </div>
 
       <div class="field">
-        <label>小項目（店名）※縦プルダウン／直近順チップ／直接入力</label>
-        <select id="manualShopSelect" class="shop-select" onchange="onShopDropdownChange(this.value, 'manualShop', 'manualChipWrap')"></select>
-        <input type="text" id="manualShop" placeholder="直接入力することもできます" oninput="syncShopControlsFromText(this.value, 'manualShopSelect', 'manualChipWrap')" />
+        <label>小項目（店名）※選択／直接入力／直近順チップ</label>
+        <div class="grid-2">
+          <select id="manualShopSelect" class="shop-select" onchange="onShopDropdownChange(this.value, 'manualShop', 'manualChipWrap')"></select>
+          <input type="text" id="manualShop" placeholder="直接入力" oninput="syncShopControlsFromText(this.value, 'manualShopSelect', 'manualChipWrap')" />
+        </div>
         <div id="manualChipWrap" class="chip-wrap"></div>
       </div>
 
@@ -624,9 +626,11 @@
       </div>
     </div>
     <div class="field">
-      <label>小項目（店名）※縦プルダウン／直近順チップ／直接入力</label>
-      <select id="editShopSelect" class="shop-select" onchange="onShopDropdownChange(this.value, 'editShop', 'editChipWrap')"></select>
-      <input type="text" id="editShop" placeholder="直接入力することもできます" oninput="syncShopControlsFromText(this.value, 'editShopSelect', 'editChipWrap')" />
+      <label>小項目（店名）※選択／直接入力／直近順チップ</label>
+      <div class="grid-2">
+        <select id="editShopSelect" class="shop-select" onchange="onShopDropdownChange(this.value, 'editShop', 'editChipWrap')"></select>
+        <input type="text" id="editShop" placeholder="直接入力" oninput="syncShopControlsFromText(this.value, 'editShopSelect', 'editChipWrap')" />
+      </div>
       <div id="editChipWrap" class="chip-wrap"></div>
     </div>
     <div class="field">
@@ -732,7 +736,7 @@
 
   function buildShopSelectOptionsHtml(selectedVal = '') {
     const orderedShops = getOrderedShopList();
-    const firstOpt = `<option value="">▼ プルダウンから店名を選択...</option>`;
+    const firstOpt = `<option value="">▼ リストから選択</option>`;
     const listOpts = orderedShops.map(s =>
       `<option value="${escapeHtml(s)}" ${s === selectedVal ? 'selected' : ''}>${escapeHtml(s)}</option>`
     ).join('');
@@ -1041,9 +1045,11 @@
           </div>
         </div>
         <div class="field">
-          <label>小項目（店名）※縦プルダウン／直近順チップ／直接入力</label>
-          <select id="parsedShopSelect_${idx}" class="shop-select" onchange="onParsedShopDropdown(${idx}, this.value)">${shopSelectOptions}</select>
-          <input type="text" id="parsedShopInput_${idx}" placeholder="直接入力することもできます" value="${escapeHtml(item.shop || '')}" oninput="updateParsedShopInput(${idx}, this.value)" />
+          <label>小項目（店名）※選択／直接入力／直近順チップ</label>
+          <div class="grid-2">
+            <select id="parsedShopSelect_${idx}" class="shop-select" onchange="onParsedShopDropdown(${idx}, this.value)">${shopSelectOptions}</select>
+            <input type="text" id="parsedShopInput_${idx}" placeholder="直接入力" value="${escapeHtml(item.shop || '')}" oninput="updateParsedShopInput(${idx}, this.value)" />
+          </div>
           <div id="parsedChipWrap_${idx}" class="chip-wrap">${shopChips}</div>
         </div>
         <div class="field">
