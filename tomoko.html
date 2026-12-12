@@ -734,7 +734,7 @@
     </div>
   </section>
 
-  <!-- 下部常設：登録履歴（登録した月・他月の切替対応） -->
+  <!-- 下部常設：登録履歴 -->
   <section id="bottom-history">
     <div class="card" style="margin-bottom:0;">
       <div class="history-section-header">
@@ -820,6 +820,7 @@
 <script>
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbxDOMAiXPkb4-Dz6IfGcVySgzDucoKZMXz1yttbSFiH-jX0nOju6mcj_f_0NQX_m9ju/exec';
   const SECRET_TOKEN = 'tomoko-kakeibo-2026';
+  const PERSISTENT_SHOP_STORAGE_KEY = 'TOMOKO_PERSISTENT_SHOPS_V1';
 
   let CATEGORY_MASTER = {
     '食費': ['内食', '外食', 'お菓子', '離乳食'],
@@ -868,6 +869,7 @@
     populateMajorSelect('editMajor');
     buildHistoryMonthOptions(activeHistoryYm);
 
+    loadPersistentShopsFromStorage();
     restoreFromLocalCache(activeHistoryYm);
     refreshShopControls();
     refreshPaymentControls();
@@ -885,6 +887,44 @@
       warmUpGas(true);
     });
   });
+
+  function loadPersistentShopsFromStorage() {
+    try {
+      const raw = localStorage.getItem(PERSISTENT_SHOP_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          SHOP_LIST = mergeShopArrays(parsed, SHOP_LIST);
+        }
+      }
+    } catch (e) {}
+  }
+
+  function savePersistentShopsToStorage(shops) {
+    try {
+      localStorage.setItem(PERSISTENT_SHOP_STORAGE_KEY, JSON.stringify(shops));
+    } catch (e) {}
+  }
+
+  function mergeShopArrays(primary, secondary) {
+    const out = [];
+    const seen = new Set();
+    [...(primary || []), ...(secondary || [])].forEach(s => {
+      const trimmed = String(s || '').trim();
+      if (trimmed && trimmed !== 'その他' && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        out.push(trimmed);
+      }
+    });
+    return out;
+  }
+
+  function registerShopPersistently(shopName) {
+    const trimmed = String(shopName || '').trim();
+    if (!trimmed || trimmed === 'その他') return;
+    SHOP_LIST = mergeShopArrays([trimmed], SHOP_LIST);
+    savePersistentShopsToStorage(SHOP_LIST);
+  }
 
   function buildHistoryMonthOptions(selectedYm) {
     const sel = document.getElementById('historyMonthSelect');
@@ -930,26 +970,8 @@
   }
 
   function getOrderedShopList() {
-    const ordered = [];
-    const seen = new Set();
-
-    currentHistoryItems.forEach(it => {
-      const s = (it.shop || '').trim();
-      if (s && s !== 'その他' && !seen.has(s)) {
-        seen.add(s);
-        ordered.push(s);
-      }
-    });
-
-    SHOP_LIST.forEach(s => {
-      const trimmed = (s || '').trim();
-      if (trimmed && !seen.has(trimmed)) {
-        seen.add(trimmed);
-        ordered.push(trimmed);
-      }
-    });
-
-    return ordered;
+    const recentShops = currentHistoryItems.map(it => (it.shop || '').trim()).filter(Boolean);
+    return mergeShopArrays(recentShops, SHOP_LIST);
   }
 
   function buildShopSelectOptionsHtml(selectedVal = '') {
@@ -1117,6 +1139,7 @@
 
   function saveToLocalCache(ym) {
     const targetYm = ym || activeHistoryYm || getCurrentYearMonth();
+    savePersistentShopsToStorage(SHOP_LIST);
     try {
       localStorage.setItem('TOMOKO_CACHE_' + targetYm, JSON.stringify({
         monthTotal: currentMonthTotal,
@@ -1136,7 +1159,8 @@
         currentMonthTotal = Number(data.monthTotal) || 0;
         currentHistoryItems = data.items || [];
         if (data.shops && data.shops.length) {
-          SHOP_LIST = data.shops;
+          SHOP_LIST = mergeShopArrays(SHOP_LIST, data.shops);
+          savePersistentShopsToStorage(SHOP_LIST);
         }
         renderHistoryUI();
         refreshShopControls();
@@ -1461,6 +1485,8 @@
 
         const resolvedPay = resolvePaymentValue(`parsedPayInput_${idx}`, `parsedPaySelect_${idx}`, it.payment);
 
+        registerShopPersistently(resolvedShop);
+
         return {
           date: dateVal,
           major: it.major,
@@ -1502,6 +1528,8 @@
       alert('支払金額を入力してください');
       return;
     }
+
+    registerShopPersistently(shop);
 
     const targetYm = dateVal.replace(/-/g, '').slice(0, 6);
     const item = { date: dateVal, major, minor, shop, goods, payment, amount };
@@ -1635,7 +1663,8 @@
         currentMonthTotal = (json.rows && typeof json.rows.monthTotal === 'number') ? json.rows.monthTotal : 0;
         currentHistoryItems = (json.rows && json.rows.items) ? json.rows.items : [];
         if (json.shops && json.shops.length) {
-          SHOP_LIST = json.shops;
+          SHOP_LIST = mergeShopArrays(json.shops, SHOP_LIST);
+          savePersistentShopsToStorage(SHOP_LIST);
         }
         renderHistoryUI();
         refreshShopControls();
@@ -1682,13 +1711,16 @@
     const rowIndex = Number(document.getElementById('editRowIndex').value);
     const directShop = document.getElementById('editShop').value.trim();
     const selectedShop = document.getElementById('editShopSelect').value.trim();
+    const shop = directShop || selectedShop || 'その他';
     const payment = resolvePaymentValue('editPayment', 'editPaySelect', '');
+
+    registerShopPersistently(shop);
 
     const item = {
       date: document.getElementById('editDate').value,
       major: document.getElementById('editMajor').value,
       minor: document.getElementById('editMinor').value,
-      shop: directShop || selectedShop || 'その他',
+      shop: shop,
       goods: document.getElementById('editGoods').value.trim(),
       payment: payment,
       amount: Number(document.getElementById('editAmount').value)
@@ -1698,7 +1730,6 @@
     isSyncingNow = true;
     setStatus(true, '更新中...');
 
-    // 画面上の該当行を即時反映
     const targetIdx = currentHistoryItems.findIndex(it => it.ym === ym && it.rowIndex === rowIndex);
     if (targetIdx !== -1) {
       const oldAmt = Number(currentHistoryItems[targetIdx].amount) || 0;
@@ -1708,6 +1739,7 @@
         currentMonthTotal += (newAmt - oldAmt);
       }
       renderHistoryUI();
+      refreshShopControls();
       saveToLocalCache(ym);
     }
 
