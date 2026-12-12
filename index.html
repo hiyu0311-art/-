@@ -141,17 +141,48 @@
     .stat-box.transfer .stat-label { color: #174ea6; font-weight: bold; }
     .stat-val { font-size: 13.5px; font-weight: bold; margin-top: 2px; line-height: 1.1; }
 
+    .history-controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .sort-toggle-btn {
+      height: 28px;
+      padding: 0 8px;
+      font-size: 11.5px;
+      font-weight: bold;
+      color: #444;
+      border: 1.5px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .sort-toggle-btn.is-date-sort {
+      border-color: #137333;
+      background: #e6f4ea;
+      color: #137333;
+    }
     .history-month-select {
       width: auto;
       height: 28px;
-      padding: 2px 8px;
-      font-size: 12.5px;
+      padding: 2px 6px;
+      font-size: 12px;
       font-weight: bold;
       color: var(--primary);
       border: 1.5px solid #d2e3fc;
       border-radius: 6px;
       background: #f8fafd;
       cursor: pointer;
+    }
+    .count-badge {
+      display: inline-block;
+      background: #e8f0fe;
+      color: var(--primary);
+      padding: 1px 6px;
+      border-radius: 10px;
+      font-size: 10.5px;
+      margin-left: 4px;
     }
 
     .edit-banner {
@@ -521,8 +552,11 @@
 
     <div class="card">
       <div class="summary-header">
-        <span>登録履歴 <span style="font-weight:normal; font-size:11px; color:#666;">（タップで修正）</span></span>
-        <select id="historyMonthSelect" class="history-month-select" onchange="onHistoryMonthChange()" aria-label="表示する月を選択"></select>
+        <span>履歴<span id="historyCountBadge" class="count-badge" style="display:none;"></span></span>
+        <div class="history-controls">
+          <button type="button" id="sortToggleBtn" class="sort-toggle-btn" onclick="toggleHistorySort()">⇅ 登録順</button>
+          <select id="historyMonthSelect" class="history-month-select" onchange="onHistoryMonthChange()" aria-label="表示する月を選択"></select>
+        </div>
       </div>
       <div id="recentList" style="color:#888; font-size:12.5px;">読み込み中...</div>
     </div>
@@ -555,6 +589,7 @@
     ];
 
     let recentCache = [];
+    let historySortMode = "created"; // "created" = 新しい順（登録順）, "date" = 日付順（1日→31日）
     let currentSummaryYm = "";
     let selectedHistoryYm = "";
     let defaultPayer = "英之";
@@ -886,64 +921,48 @@
       if (document.getElementById('editRow').value) {
         cancelEdit();
       }
+      document.getElementById('historyCountBadge').style.display = 'none';
       document.getElementById('recentList').innerHTML = '読み込み中...';
       loadSummary(false, `${ym}-01`);
     }
 
-    async function loadSummary(forceRefresh, targetDateStr) {
-      const dateVal = targetDateStr || (selectedHistoryYm ? `${selectedHistoryYm}-01` : document.getElementById('date').value);
-      if (!dateVal) return;
-      try {
-        const res = await callGasGet({
-          action: "summary",
-          date: dateVal,
-          forceRefresh: String(Boolean(forceRefresh))
-        });
-        renderSummary(res, dateVal);
-        if (forceRefresh && res.ok) {
-          showToast('集計と履歴を最新化しました');
-        }
-      } catch (err) {
-        document.getElementById('monthTitle').textContent = '接続設定エラー';
-        document.getElementById('transferDir').textContent = '英之振込額';
-        document.getElementById('transferVal').textContent = '未設定';
-        document.getElementById('recentList').textContent = err.message;
+    function toggleHistorySort() {
+      historySortMode = (historySortMode === "created") ? "date" : "created";
+      const btn = document.getElementById('sortToggleBtn');
+      if (historySortMode === "date") {
+        btn.textContent = "⇅ 日付順";
+        btn.classList.add('is-date-sort');
+      } else {
+        btn.textContent = "⇅ 登録順";
+        btn.classList.remove('is-date-sort');
       }
+      renderHistoryList();
     }
 
-    function renderSummary(res, requestedDate) {
-      if (res.subItem1List) {
-        renderSubItem1Select(res.subItem1List);
-      }
-      if (!res.ok) {
-        currentSummaryYm = requestedDate ? requestedDate.slice(0, 7) : selectedHistoryYm;
-        const labelYm = currentSummaryYm ? currentSummaryYm.replace('-', '/') : '';
-        document.getElementById('monthTitle').textContent = labelYm ? `${labelYm} シート未作成` : 'シート未作成';
-        document.getElementById('hideyukiSum').textContent = '-';
-        document.getElementById('tomokoSum').textContent = '-';
-        document.getElementById('transferDir').textContent = '英之振込額';
-        document.getElementById('transferVal').textContent = '-';
-        document.getElementById('recentList').textContent = res.error;
-        return;
-      }
-      currentSummaryYm = res.monthLabel.replace('/', '-');
-      ensureHistoryMonthOption(currentSummaryYm);
-
-      document.getElementById('monthTitle').textContent = `${res.monthLabel} 集計`;
-      document.getElementById('hideyukiSum').textContent = '¥' + res.hideyukiTotal.toLocaleString();
-      document.getElementById('tomokoSum').textContent = '¥' + res.tomokoTotal.toLocaleString();
-
-      document.getElementById('transferDir').textContent = '英之振込額';
-      const transferAmount = Number(res.hideyukiTransferM27) || 0;
-      document.getElementById('transferVal').textContent = '¥' + transferAmount.toLocaleString();
-
-      recentCache = res.recent;
+    function renderHistoryList() {
       const listEl = document.getElementById('recentList');
-      if (res.recent.length === 0) {
+      const countBadge = document.getElementById('historyCountBadge');
+
+      if (!recentCache || recentCache.length === 0) {
+        countBadge.style.display = 'none';
         listEl.innerHTML = 'この月の登録データはまだありません';
         return;
       }
-      listEl.innerHTML = res.recent.map((r, idx) => {
+
+      countBadge.textContent = `全 ${recentCache.length} 件`;
+      countBadge.style.display = 'inline-block';
+
+      // 元のインデックスを保持したまま並び替え
+      const indexed = recentCache.map((item, idx) => ({ item, idx }));
+      if (historySortMode === "date") {
+        indexed.sort((a, b) => {
+          const dayDiff = (Number(a.item.day) || 0) - (Number(b.item.day) || 0);
+          if (dayDiff !== 0) return dayDiff;
+          return (Number(a.item.row) || 0) - (Number(b.item.row) || 0);
+        });
+      }
+
+      listEl.innerHTML = indexed.map(({ item: r, idx }) => {
         const detail = [r.item1, r.item2].filter(Boolean).join(' / ');
         let shareTag = '';
         if (r.shareMode === 'hideyuki') shareTag = '<span class="share-badge">英之全額</span>';
@@ -959,6 +978,59 @@
           </div>
         `;
       }).join('');
+    }
+
+    async function loadSummary(forceRefresh, targetDateStr) {
+      const dateVal = targetDateStr || (selectedHistoryYm ? `${selectedHistoryYm}-01` : document.getElementById('date').value);
+      if (!dateVal) return;
+      try {
+        const res = await callGasGet({
+          action: "summary",
+          date: dateVal,
+          forceRefresh: String(Boolean(forceRefresh))
+        });
+        renderSummary(res, dateVal);
+        if (forceRefresh && res.ok) {
+          showToast('集計と全件履歴を最新化しました');
+        }
+      } catch (err) {
+        document.getElementById('monthTitle').textContent = '接続設定エラー';
+        document.getElementById('transferDir').textContent = '英之振込額';
+        document.getElementById('transferVal').textContent = '未設定';
+        document.getElementById('recentList').textContent = err.message;
+      }
+    }
+
+    function renderSummary(res, requestedDate) {
+      const countBadge = document.getElementById('historyCountBadge');
+      if (res.subItem1List) {
+        renderSubItem1Select(res.subItem1List);
+      }
+      if (!res.ok) {
+        currentSummaryYm = requestedDate ? requestedDate.slice(0, 7) : selectedHistoryYm;
+        const labelYm = currentSummaryYm ? currentSummaryYm.replace('-', '/') : '';
+        document.getElementById('monthTitle').textContent = labelYm ? `${labelYm} シート未作成` : 'シート未作成';
+        document.getElementById('hideyukiSum').textContent = '-';
+        document.getElementById('tomokoSum').textContent = '-';
+        document.getElementById('transferDir').textContent = '英之振込額';
+        document.getElementById('transferVal').textContent = '-';
+        countBadge.style.display = 'none';
+        document.getElementById('recentList').textContent = res.error;
+        return;
+      }
+      currentSummaryYm = res.monthLabel.replace('/', '-');
+      ensureHistoryMonthOption(currentSummaryYm);
+
+      document.getElementById('monthTitle').textContent = `${res.monthLabel} 集計`;
+      document.getElementById('hideyukiSum').textContent = '¥' + res.hideyukiTotal.toLocaleString();
+      document.getElementById('tomokoSum').textContent = '¥' + res.tomokoTotal.toLocaleString();
+
+      document.getElementById('transferDir').textContent = '英之振込額';
+      const transferAmount = Number(res.hideyukiTransferM27) || 0;
+      document.getElementById('transferVal').textContent = '¥' + transferAmount.toLocaleString();
+
+      recentCache = res.recent || [];
+      renderHistoryList();
     }
 
     function startEdit(idx) {
