@@ -148,7 +148,6 @@
       margin-bottom: 8px;
     }
 
-    /* 撮影タブ初期状態：中央付近・押しやすい大型ボタン */
     .receipt-hero-card {
       min-height: 365px;
       display: flex;
@@ -183,7 +182,6 @@
       gap: 6px;
     }
 
-    /* 読み取り結果表示中はスリムな横並びバーに切り替え */
     .receipt-hero-card.compact {
       min-height: auto;
       display: block;
@@ -420,6 +418,49 @@
     .acc-minor-row.has-val {
       color: var(--text);
       font-weight: 600;
+    }
+
+    /* 支払方法別合計セクション */
+    .pay-summary-section {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1.5px solid var(--border);
+    }
+
+    .pay-summary-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--primary-dark);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .pay-summary-box {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #fff9fb;
+      overflow: hidden;
+    }
+
+    .pay-summary-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 13px;
+      font-size: 13.5px;
+      color: var(--subtext);
+      border-bottom: 1px dashed #eddde2;
+    }
+
+    .pay-summary-row:last-child {
+      border-bottom: none;
+    }
+
+    .pay-summary-row.has-val {
+      color: var(--text);
+      font-weight: 700;
     }
 
     .history-section-header {
@@ -678,6 +719,7 @@
       <div id="summaryAccordionContainer">
         <div style="text-align:center; color:var(--subtext); padding:16px 0; font-size:13px;">読み込み中...</div>
       </div>
+      <div id="summaryPaymentContainer"></div>
     </div>
   </section>
 
@@ -816,7 +858,6 @@
     refreshPaymentControls();
     loadRecentHistory(true, false);
 
-    // 事前ウォームアップ強化：3分ごとの自動Keep-Alive＆カメラ戻り時の先行ping
     setInterval(() => {
       if (!document.hidden) warmUpGas(false);
     }, 180000);
@@ -1082,13 +1123,14 @@
     const pickerVal = document.getElementById('summaryMonthPicker').value;
     const ym = pickerVal ? pickerVal.replace('-', '') : getCurrentYearMonth();
     const container = document.getElementById('summaryAccordionContainer');
+    const payContainer = document.getElementById('summaryPaymentContainer');
 
     try {
       const res = await fetch(`${GAS_URL}?action=summary&ym=${ym}&token=${encodeURIComponent(SECRET_TOKEN)}`);
       const json = await res.json();
       if (json.status !== 'ok') return;
 
-      const { grandTotal, categories } = json.summary;
+      const { grandTotal, categories, paymentTotals } = json.summary;
       document.getElementById('summaryGrandTotal').textContent = `合計 ¥${Number(grandTotal || 0).toLocaleString()}`;
 
       container.innerHTML = Object.entries(categories).map(([major, info]) => {
@@ -1114,8 +1156,31 @@
           </div>
         `;
       }).join('');
+
+      // 支払方法4項目 ＋ 手入力「その他」の合計表示
+      const payOrder = [...PAYMENT_LIST, 'その他'];
+      const payMap = paymentTotals || {};
+      const payRowsHtml = payOrder.map(label => {
+        const val = Number(payMap[label]) || 0;
+        return `
+          <div class="pay-summary-row ${val > 0 ? 'has-val' : ''}">
+            <span>${escapeHtml(label)}</span>
+            <span>¥${val.toLocaleString()}</span>
+          </div>
+        `;
+      }).join('');
+
+      payContainer.innerHTML = `
+        <div class="pay-summary-section">
+          <div class="pay-summary-title">💳 支払方法別合計</div>
+          <div class="pay-summary-box">
+            ${payRowsHtml}
+          </div>
+        </div>
+      `;
     } catch (e) {
       container.innerHTML = '<div style="text-align:center;color:var(--subtext);padding:16px;">集計データの取得に失敗しました</div>';
+      payContainer.innerHTML = '';
     }
   }
 
@@ -1126,7 +1191,6 @@
 
     showLoading('AI読み取り中...');
     try {
-      // 画像圧縮最適化：長辺600px・品質0.55で通信量とAI画像処理時間を短縮
       const base64Data = await compressImageToBase64(file, 600, 0.55);
       const res = await fetch(GAS_URL, {
         method: 'POST',
