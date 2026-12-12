@@ -892,7 +892,6 @@
     const now = new Date();
     const curYear = now.getFullYear();
 
-    // 2026年1月〜翌年12月まで降順（新しい月が上）に並べる
     for (let y = Math.max(curYear + 1, 2027); y >= 2026; y--) {
       for (let m = 12; m >= 1; m--) {
         months.push(`${y}${String(m).padStart(2, '0')}`);
@@ -968,6 +967,16 @@
       `<option value="${escapeHtml(p)}" ${p === selectedVal ? 'selected' : ''}>${escapeHtml(p)}</option>`
     ).join('');
     return firstOpt + listOpts;
+  }
+
+  function resolvePaymentValue(directId, selectId, fallback = '') {
+    const directEl = document.getElementById(directId);
+    const selectEl = document.getElementById(selectId);
+    const directVal = directEl ? directEl.value.trim() : '';
+    const selectVal = selectEl ? selectEl.value.trim() : '';
+    if (directVal) return directVal;
+    if (selectVal) return selectVal;
+    return String(fallback || '').trim();
   }
 
   function refreshShopControls() {
@@ -1450,11 +1459,7 @@
           || (it.shop || '').trim()
           || 'その他';
 
-        const directPayEl = document.getElementById(`parsedPayInput_${idx}`);
-        const selectPayEl = document.getElementById(`parsedPaySelect_${idx}`);
-        const resolvedPay = (directPayEl && directPayEl.value.trim())
-          || (selectPayEl && selectPayEl.value.trim())
-          || (it.payment || '').trim();
+        const resolvedPay = resolvePaymentValue(`parsedPayInput_${idx}`, `parsedPaySelect_${idx}`, it.payment);
 
         return {
           date: dateVal,
@@ -1490,9 +1495,7 @@
     const selectedShop = document.getElementById('manualShopSelect').value.trim();
     const shop = directShop || selectedShop || 'その他';
     const goods = document.getElementById('manualGoods').value.trim();
-    const directPay = document.getElementById('manualPayment').value.trim();
-    const selectedPay = document.getElementById('manualPaySelect').value.trim();
-    const payment = directPay || selectedPay;
+    const payment = resolvePaymentValue('manualPayment', 'manualPaySelect', '');
     const amount = Number(document.getElementById('manualAmount').value);
 
     if (!amount || amount <= 0) {
@@ -1504,6 +1507,9 @@
     const item = { date: dateVal, major, minor, shop, goods, payment, amount };
     document.getElementById('manualGoods').value = '';
     document.getElementById('manualAmount').value = '';
+    document.getElementById('manualPayment').value = '';
+    document.getElementById('manualPaySelect').value = '';
+
     applyOptimisticAdd([item], targetYm);
     showToast(`✅ ${targetYm.slice(0, 4)}/${targetYm.slice(4, 6)} に登録しました！`);
 
@@ -1528,12 +1534,13 @@
       if (json.saved) {
         replacePendingItems(json.saved, targetYm);
       }
+      isSyncingNow = false;
       setStatus(false, '準備OK');
+      await loadRecentHistory(true, true, targetYm || activeHistoryYm);
     } catch (err) {
+      isSyncingNow = false;
       setStatus(false, '保存失敗');
       alert('シート保存エラー: ' + err.message);
-    } finally {
-      isSyncingNow = false;
     }
   }
 
@@ -1675,8 +1682,7 @@
     const rowIndex = Number(document.getElementById('editRowIndex').value);
     const directShop = document.getElementById('editShop').value.trim();
     const selectedShop = document.getElementById('editShopSelect').value.trim();
-    const directPay = document.getElementById('editPayment').value.trim();
-    const selectedPay = document.getElementById('editPaySelect').value.trim();
+    const payment = resolvePaymentValue('editPayment', 'editPaySelect', '');
 
     const item = {
       date: document.getElementById('editDate').value,
@@ -1684,13 +1690,27 @@
       minor: document.getElementById('editMinor').value,
       shop: directShop || selectedShop || 'その他',
       goods: document.getElementById('editGoods').value.trim(),
-      payment: directPay || selectedPay,
+      payment: payment,
       amount: Number(document.getElementById('editAmount').value)
     };
 
     closeEditModal();
     isSyncingNow = true;
     setStatus(true, '更新中...');
+
+    // 画面上の該当行を即時反映
+    const targetIdx = currentHistoryItems.findIndex(it => it.ym === ym && it.rowIndex === rowIndex);
+    if (targetIdx !== -1) {
+      const oldAmt = Number(currentHistoryItems[targetIdx].amount) || 0;
+      const newAmt = Number(item.amount) || 0;
+      currentHistoryItems[targetIdx] = { ...currentHistoryItems[targetIdx], ...item };
+      if (ym === activeHistoryYm) {
+        currentMonthTotal += (newAmt - oldAmt);
+      }
+      renderHistoryUI();
+      saveToLocalCache(ym);
+    }
+
     try {
       const res = await fetch(GAS_URL, {
         method: 'POST',
