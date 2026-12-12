@@ -126,6 +126,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
     }
     .summary-row-3 { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 5px; }
     .stat-box {
@@ -139,6 +140,19 @@
     .stat-label { font-size: 9.5px; color: var(--sub); line-height: 1.1; }
     .stat-box.transfer .stat-label { color: #174ea6; font-weight: bold; }
     .stat-val { font-size: 13.5px; font-weight: bold; margin-top: 2px; line-height: 1.1; }
+
+    .history-month-select {
+      width: auto;
+      height: 28px;
+      padding: 2px 8px;
+      font-size: 12.5px;
+      font-weight: bold;
+      color: var(--primary);
+      border: 1.5px solid #d2e3fc;
+      border-radius: 6px;
+      background: #f8fafd;
+      cursor: pointer;
+    }
 
     .edit-banner {
       display: none;
@@ -507,7 +521,8 @@
 
     <div class="card">
       <div class="summary-header">
-        <span>直近の登録履歴 <span style="font-weight:normal; font-size:11px; color:#666;">（タップで修正）</span></span>
+        <span>登録履歴 <span style="font-weight:normal; font-size:11px; color:#666;">（タップで修正）</span></span>
+        <select id="historyMonthSelect" class="history-month-select" onchange="onHistoryMonthChange()" aria-label="表示する月を選択"></select>
       </div>
       <div id="recentList" style="color:#888; font-size:12.5px;">読み込み中...</div>
     </div>
@@ -541,6 +556,7 @@
 
     let recentCache = [];
     let currentSummaryYm = "";
+    let selectedHistoryYm = "";
     let defaultPayer = "英之";
     let lastWarmupTime = 0;
 
@@ -581,6 +597,55 @@
         throw new Error(json.error || "GAS側でエラーが発生しました");
       }
       return json;
+    }
+
+    function initHistoryMonthOptions(defaultYm) {
+      const selectEl = document.getElementById('historyMonthSelect');
+      const now = new Date();
+      const ymSet = new Set();
+
+      for (let offset = 1; offset >= -14; offset--) {
+        const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        ymSet.add(ym);
+      }
+      if (defaultYm) ymSet.add(defaultYm);
+
+      const sortedYms = Array.from(ymSet).sort().reverse();
+      selectEl.innerHTML = '';
+      sortedYms.forEach(ym => {
+        const [y, m] = ym.split('-');
+        const opt = document.createElement('option');
+        opt.value = ym;
+        opt.textContent = `${y}年${Number(m)}月`;
+        selectEl.appendChild(opt);
+      });
+
+      if (defaultYm) {
+        selectEl.value = defaultYm;
+        selectedHistoryYm = defaultYm;
+      }
+    }
+
+    function ensureHistoryMonthOption(ym) {
+      if (!ym) return;
+      const selectEl = document.getElementById('historyMonthSelect');
+      let exists = false;
+      for (let i = 0; i < selectEl.options.length; i++) {
+        if (selectEl.options[i].value === ym) {
+          exists = true;
+          break;
+        }
+      }
+      if (!exists) {
+        const [y, m] = ym.split('-');
+        const opt = document.createElement('option');
+        opt.value = ym;
+        opt.textContent = `${y}年${Number(m)}月`;
+        selectEl.insertBefore(opt, selectEl.firstChild);
+      }
+      selectEl.value = ym;
+      selectedHistoryYm = ym;
     }
 
     function renderSubItem1Select(list) {
@@ -630,7 +695,10 @@
       const yyyy = now.getFullYear();
       const mm = String(now.getMonth() + 1).padStart(2, '0');
       const dd = String(now.getDate()).padStart(2, '0');
-      document.getElementById('date').value = `${yyyy}-${mm}-${dd}`;
+      const todayStr = `${yyyy}-${mm}-${dd}`;
+      document.getElementById('date').value = todayStr;
+
+      initHistoryMonthOptions(`${yyyy}-${mm}`);
 
       const majorSelect = document.getElementById('majorCategory');
       Object.keys(CATEGORY_MAP).forEach(cat => {
@@ -642,7 +710,7 @@
       updateMinorOptions();
       renderSubItem1Select(dynamicSubItem1List);
 
-      loadSummary(false);
+      loadSummary(false, todayStr);
     };
 
     function updateMinorOptions() {
@@ -677,7 +745,6 @@
       const objectUrl = URL.createObjectURL(file);
       const img = new Image();
       img.onload = async function() {
-        // 安全設計：3枚同時撮影や手書き斜線でも文字が潰れない長辺960px・画質0.70に設定
         const maxDim = 960;
         let width = img.width;
         let height = img.height;
@@ -718,6 +785,7 @@
               const lastRegDate = res.registeredItems[res.registeredItems.length - 1].date;
               if (lastRegDate && /^\d{4}-\d{2}-\d{2}$/.test(lastRegDate)) {
                 document.getElementById('date').value = lastRegDate;
+                ensureHistoryMonthOption(lastRegDate.slice(0, 7));
               }
             }
             renderSummary(res.summary);
@@ -803,12 +871,27 @@
 
     function onDateChange() {
       if (!document.getElementById('editRow').value) {
-        loadSummary(false);
+        const dateVal = document.getElementById('date').value;
+        if (dateVal) {
+          ensureHistoryMonthOption(dateVal.slice(0, 7));
+          loadSummary(false, dateVal);
+        }
       }
     }
 
-    async function loadSummary(forceRefresh) {
-      const dateVal = document.getElementById('date').value;
+    function onHistoryMonthChange() {
+      const ym = document.getElementById('historyMonthSelect').value;
+      if (!ym) return;
+      selectedHistoryYm = ym;
+      if (document.getElementById('editRow').value) {
+        cancelEdit();
+      }
+      document.getElementById('recentList').innerHTML = '読み込み中...';
+      loadSummary(false, `${ym}-01`);
+    }
+
+    async function loadSummary(forceRefresh, targetDateStr) {
+      const dateVal = targetDateStr || (selectedHistoryYm ? `${selectedHistoryYm}-01` : document.getElementById('date').value);
       if (!dateVal) return;
       try {
         const res = await callGasGet({
@@ -816,9 +899,9 @@
           date: dateVal,
           forceRefresh: String(Boolean(forceRefresh))
         });
-        renderSummary(res);
+        renderSummary(res, dateVal);
         if (forceRefresh && res.ok) {
-          showToast('集計と小項目リストを最新化しました');
+          showToast('集計と履歴を最新化しました');
         }
       } catch (err) {
         document.getElementById('monthTitle').textContent = '接続設定エラー';
@@ -828,19 +911,24 @@
       }
     }
 
-    function renderSummary(res) {
+    function renderSummary(res, requestedDate) {
       if (res.subItem1List) {
         renderSubItem1Select(res.subItem1List);
       }
       if (!res.ok) {
-        currentSummaryYm = "";
-        document.getElementById('monthTitle').textContent = 'シート未作成';
+        currentSummaryYm = requestedDate ? requestedDate.slice(0, 7) : selectedHistoryYm;
+        const labelYm = currentSummaryYm ? currentSummaryYm.replace('-', '/') : '';
+        document.getElementById('monthTitle').textContent = labelYm ? `${labelYm} シート未作成` : 'シート未作成';
+        document.getElementById('hideyukiSum').textContent = '-';
+        document.getElementById('tomokoSum').textContent = '-';
         document.getElementById('transferDir').textContent = '英之振込額';
         document.getElementById('transferVal').textContent = '-';
         document.getElementById('recentList').textContent = res.error;
         return;
       }
       currentSummaryYm = res.monthLabel.replace('/', '-');
+      ensureHistoryMonthOption(currentSummaryYm);
+
       document.getElementById('monthTitle').textContent = `${res.monthLabel} 集計`;
       document.getElementById('hideyukiSum').textContent = '¥' + res.hideyukiTotal.toLocaleString();
       document.getElementById('tomokoSum').textContent = '¥' + res.tomokoTotal.toLocaleString();
@@ -852,7 +940,7 @@
       recentCache = res.recent;
       const listEl = document.getElementById('recentList');
       if (res.recent.length === 0) {
-        listEl.innerHTML = 'まだ登録データがありません';
+        listEl.innerHTML = 'この月の登録データはまだありません';
         return;
       }
       listEl.innerHTML = res.recent.map((r, idx) => {
@@ -877,7 +965,7 @@
       const item = recentCache[idx];
       if (!item) return;
 
-      const baseYm = currentSummaryYm || document.getElementById('date').value.slice(0, 7);
+      const baseYm = currentSummaryYm || selectedHistoryYm || document.getElementById('date').value.slice(0, 7);
       const dd = String(item.day).padStart(2, '0');
       document.getElementById('date').value = `${baseYm}-${dd}`;
 
@@ -939,7 +1027,7 @@
           row: rowNum
         });
         cancelEdit();
-        renderSummary(json.summary);
+        renderSummary(json.summary, dateVal);
         showToast('削除しました');
       } catch (err) {
         alert('エラー: ' + err.message);
@@ -957,9 +1045,10 @@
       btn.disabled = true;
       btn.textContent = isEdit ? '更新中...' : '登録中...';
 
+      const dateVal = document.getElementById('date').value;
       const payload = {
         row: editRow,
-        date: document.getElementById('date').value,
+        date: dateVal,
         majorCategory: document.getElementById('majorCategory').value,
         minorCategory: document.getElementById('minorCategory').value,
         subItem1: document.getElementById('subItem1').value,
@@ -975,7 +1064,7 @@
           payload: payload
         });
         cancelEdit();
-        renderSummary(json.summary);
+        renderSummary(json.summary, dateVal);
         showToast(isEdit ? '修正しました！' : '登録しました！');
       } catch (err) {
         alert('エラー: ' + err.message);
