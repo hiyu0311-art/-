@@ -307,6 +307,33 @@
       color: var(--primary-dark);
     }
 
+    .sort-toggle {
+      display: inline-flex;
+      background: #f4ecef;
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .sort-btn {
+      border: none;
+      background: transparent;
+      color: var(--subtext);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 7px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+
+    .sort-btn.active {
+      background: #fff;
+      color: var(--primary-dark);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
     .grid-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -478,9 +505,10 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 4px;
-      padding-bottom: 5px;
+      padding-bottom: 6px;
       border-bottom: 1.5px solid var(--border);
       gap: 6px;
+      flex-wrap: wrap;
     }
 
     .history-title-wrap {
@@ -488,6 +516,13 @@
       align-items: center;
       gap: 6px;
       flex-wrap: wrap;
+    }
+
+    .history-controls-wrap {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-left: auto;
     }
 
     .history-item {
@@ -741,9 +776,14 @@
         <div class="history-title-wrap">
           <strong style="font-size:13.5px;">📋 登録履歴</strong>
           <select id="historyMonthSelect" class="history-ym-select" onchange="onHistoryMonthChange(this.value)"></select>
-          <span style="font-size:10.5px; color:var(--subtext);">タップで編集・削除</span>
         </div>
-        <button class="btn btn-ghost" onclick="loadRecentHistory(false, true, activeHistoryYm)">🔄 更新</button>
+        <div class="history-controls-wrap">
+          <div class="sort-toggle" role="group" aria-label="履歴並び替え">
+            <button type="button" id="sortInputBtn" class="sort-btn active" onclick="setHistorySortMode('input')">🕒 入力順</button>
+            <button type="button" id="sortDateBtn" class="sort-btn" onclick="setHistorySortMode('date')">📅 日付順</button>
+          </div>
+          <button class="btn btn-ghost" style="padding:4px 8px; font-size:11.5px;" onclick="loadRecentHistory(false, true, activeHistoryYm)">🔄 更新</button>
+        </div>
       </div>
       <div id="historyList">
         <div style="text-align:center; color:var(--subtext); padding:12px 0; font-size:12.5px;">読み込み中...</div>
@@ -821,6 +861,7 @@
   const GAS_URL = 'https://script.google.com/macros/s/AKfycbxDOMAiXPkb4-Dz6IfGcVySgzDucoKZMXz1yttbSFiH-jX0nOju6mcj_f_0NQX_m9ju/exec';
   const SECRET_TOKEN = 'tomoko-kakeibo-2026';
   const PERSISTENT_SHOP_STORAGE_KEY = 'TOMOKO_PERSISTENT_SHOPS_V1';
+  const HISTORY_SORT_STORAGE_KEY = 'TOMOKO_HISTORY_SORT_MODE';
 
   let CATEGORY_MASTER = {
     '食費': ['内食', '外食', 'お菓子', '離乳食'],
@@ -854,6 +895,7 @@
   let activeHistoryYm = '';
   let currentMonthTotal = 0;
   let currentHistoryItems = [];
+  let historySortMode = 'input'; // 'input'（入力順・新着順） | 'date'（日付順・新しい日付順）
   let isSyncingNow = false;
   let lastWarmupAt = 0;
 
@@ -863,6 +905,14 @@
     activeHistoryYm = getCurrentYearMonth();
     document.getElementById('manualDate').value = today;
     document.getElementById('parsedDate').value = today;
+
+    try {
+      const savedSort = localStorage.getItem(HISTORY_SORT_STORAGE_KEY);
+      if (savedSort === 'input' || savedSort === 'date') {
+        historySortMode = savedSort;
+      }
+    } catch (e) {}
+    updateSortButtonsUI();
 
     populateMajorSelect('manualMajor');
     updateMinorOptions('manualMajor', 'manualMinor');
@@ -887,6 +937,48 @@
       warmUpGas(true);
     });
   });
+
+  function setHistorySortMode(mode) {
+    if (mode !== 'input' && mode !== 'date') return;
+    historySortMode = mode;
+    try {
+      localStorage.setItem(HISTORY_SORT_STORAGE_KEY, mode);
+    } catch (e) {}
+    updateSortButtonsUI();
+    renderHistoryUI();
+  }
+
+  function updateSortButtonsUI() {
+    const inputBtn = document.getElementById('sortInputBtn');
+    const dateBtn = document.getElementById('sortDateBtn');
+    if (inputBtn) inputBtn.classList.toggle('active', historySortMode === 'input');
+    if (dateBtn) dateBtn.classList.toggle('active', historySortMode === 'date');
+  }
+
+  function getSortedHistoryItems() {
+    const list = [...currentHistoryItems];
+    if (historySortMode === 'date') {
+      list.sort((a, b) => {
+        const dateA = String(a.date || '');
+        const dateB = String(b.date || '');
+        if (dateA !== dateB) {
+          return dateB.localeCompare(dateA); // 新しい日付が上
+        }
+        // 同じ日付の場合は入力順（pending優先、次に行番号が大きい順）
+        if (a.pending && !b.pending) return -1;
+        if (!a.pending && b.pending) return 1;
+        return (Number(b.rowIndex) || 0) - (Number(a.rowIndex) || 0);
+      });
+    } else {
+      // 入力順（新しい入力が上：pending優先、次に行番号が大きい順）
+      list.sort((a, b) => {
+        if (a.pending && !b.pending) return -1;
+        if (!a.pending && b.pending) return 1;
+        return (Number(b.rowIndex) || 0) - (Number(a.rowIndex) || 0);
+      });
+    }
+    return list;
+  }
 
   function loadPersistentShopsFromStorage() {
     try {
@@ -1625,12 +1717,14 @@
     document.getElementById('currentYmLabel').textContent = formatYmLabel(activeHistoryYm);
     document.getElementById('monthTotalDisplay').textContent = `¥${currentMonthTotal.toLocaleString()}`;
     const listEl = document.getElementById('historyList');
-    if (currentHistoryItems.length === 0) {
+    const sortedItems = getSortedHistoryItems();
+
+    if (sortedItems.length === 0) {
       listEl.innerHTML = `<div style="text-align:center;color:var(--subtext);padding:12px 0;font-size:12.5px;">${activeHistoryYm.slice(0, 4)}年${Number(activeHistoryYm.slice(4, 6))}月の登録データはまだありません</div>`;
       return;
     }
 
-    listEl.innerHTML = currentHistoryItems.map(it => `
+    listEl.innerHTML = sortedItems.map(it => `
       <div class="history-item ${it.pending ? 'pending' : ''}" onclick='${it.pending ? '' : `openEditModal(${JSON.stringify(it)})`}'>
         <div style="flex:1; min-width:0;">
           <div class="h-meta">
