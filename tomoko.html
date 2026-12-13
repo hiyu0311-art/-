@@ -154,7 +154,7 @@
       flex-direction: column;
       justify-content: center;
       align-items: center;
-      padding: 58px 16px 22px;
+      padding: 46px 16px 22px;
     }
 
     .receipt-hero-card .btn-row {
@@ -182,6 +182,15 @@
       gap: 6px;
     }
 
+    .receipt-tip {
+      margin-top: 12px;
+      max-width: 340px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--subtext);
+      text-align: center;
+    }
+
     .receipt-hero-card.compact {
       min-height: auto;
       display: block;
@@ -202,6 +211,10 @@
       border-radius: 10px;
       min-height: auto;
       gap: 4px;
+    }
+
+    .receipt-hero-card.compact .receipt-tip {
+      display: none;
     }
 
     .btn-row {
@@ -683,6 +696,7 @@
         <button class="btn btn-primary" onclick="triggerCamera()">📷 レシートを撮影して自動入力</button>
         <button class="btn btn-outline" onclick="triggerAlbum()">🖼 アルバムから選択</button>
       </div>
+      <div class="receipt-tip">💡 長いレシートは文字が小さくなりやすいため、上下2回に分けて撮影すると精度が上がります</div>
     </div>
 
     <div id="parsedResultCard" class="card hidden">
@@ -895,7 +909,7 @@
   let activeHistoryYm = '';
   let currentMonthTotal = 0;
   let currentHistoryItems = [];
-  let historySortMode = 'input'; // 'input'（入力順・新着順） | 'date'（日付順・新しい日付順）
+  let historySortMode = 'input';
   let isSyncingNow = false;
   let lastWarmupAt = 0;
 
@@ -962,15 +976,13 @@
         const dateA = String(a.date || '');
         const dateB = String(b.date || '');
         if (dateA !== dateB) {
-          return dateB.localeCompare(dateA); // 新しい日付が上
+          return dateB.localeCompare(dateA);
         }
-        // 同じ日付の場合は入力順（pending優先、次に行番号が大きい順）
         if (a.pending && !b.pending) return -1;
         if (!a.pending && b.pending) return 1;
         return (Number(b.rowIndex) || 0) - (Number(a.rowIndex) || 0);
       });
     } else {
-      // 入力順（新しい入力が上：pending優先、次に行番号が大きい順）
       list.sort((a, b) => {
         if (a.pending && !b.pending) return -1;
         if (!a.pending && b.pending) return 1;
@@ -1368,7 +1380,8 @@
 
     showLoading('AI読み取り中...');
     try {
-      const base64Data = await compressImageToBase64(file, 600, 0.55);
+      // 長いレシートの細かい文字がつぶれないよう長辺1500px・画質0.75で圧縮
+      const base64Data = await compressImageToBase64(file, 1500, 0.75);
       const res = await fetch(GAS_URL, {
         method: 'POST',
         body: JSON.stringify({
