@@ -726,7 +726,7 @@
         </div>
         <div class="field">
           <label>支払金額（円・G列）</label>
-          <input type="number" id="manualAmount" inputmode="numeric" placeholder="0" />
+          <input type="text" id="manualAmount" inputmode="numeric" placeholder="0" />
         </div>
       </div>
 
@@ -820,7 +820,7 @@
       </div>
       <div class="field">
         <label>支払金額（円・G列）</label>
-        <input type="number" id="editAmount" inputmode="numeric" />
+        <input type="text" id="editAmount" inputmode="numeric" />
       </div>
     </div>
     <div class="grid-2">
@@ -951,6 +951,18 @@
       warmUpGas(true);
     });
   });
+
+  // 全角数字・カンマ・円記号が含まれていても安全に半角数値へ変換する
+  function parseAmountValue(raw) {
+    if (raw === null || raw === undefined) return 0;
+    const halfWidth = String(raw)
+      .replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+      .replace(/[－ー―]/g, '-')
+      .replace(/[,，、\s¥￥円]/g, '');
+    if (!halfWidth || halfWidth === '-') return 0;
+    const num = Number(halfWidth);
+    return Number.isFinite(num) ? Math.round(num) : 0;
+  }
 
   function setHistorySortMode(mode) {
     if (mode !== 'input' && mode !== 'date') return;
@@ -1135,7 +1147,8 @@
     if (activeEditShop) {
       highlightShopChips('editChipWrap', activeEditShop);
     }
-    if (parsedItemsState.length > 0) {
+    // 読み取り結果カードを編集中は上書きしない
+    if (parsedItemsState.length > 0 && document.getElementById('parsedResultCard').classList.contains('hidden')) {
       renderParsedItems();
     }
   }
@@ -1380,7 +1393,6 @@
 
     showLoading('AI読み取り中...');
     try {
-      // 長いレシートの細かい文字がつぶれないよう長辺1500px・画質0.75で圧縮
       const base64Data = await compressImageToBase64(file, 1500, 0.75);
       const res = await fetch(GAS_URL, {
         method: 'POST',
@@ -1479,6 +1491,7 @@
       const isPayInList = PAYMENT_LIST.includes(currentPay);
       const paySelectOptions = buildPaymentSelectOptionsHtml(isPayInList ? currentPay : '');
       const directPayVal = isPayInList ? '' : currentPay;
+      const safeAmount = parseAmountValue(item.amount);
 
       div.innerHTML = `
         <div class="parsed-header">
@@ -1505,7 +1518,7 @@
         </div>
         <div class="field">
           <label>購入商品（E列）</label>
-          <input type="text" placeholder="例：牛乳、パン、卵" value="${escapeHtml(item.goods || '')}" oninput="parsedItemsState[${idx}].goods = this.value" />
+          <input type="text" id="parsedGoodsInput_${idx}" placeholder="例：牛乳、パン、卵" value="${escapeHtml(item.goods || '')}" oninput="parsedItemsState[${idx}].goods = this.value" />
         </div>
         <div class="grid-2">
           <div class="field" style="margin-bottom:0;">
@@ -1517,7 +1530,7 @@
           </div>
           <div class="field" style="margin-bottom:0;">
             <label>支払金額（円・G列）</label>
-            <input type="number" inputmode="numeric" value="${item.amount || 0}" oninput="parsedItemsState[${idx}].amount = Number(this.value)" />
+            <input type="text" id="parsedAmountInput_${idx}" inputmode="numeric" value="${safeAmount}" oninput="parsedItemsState[${idx}].amount = parseAmountValue(this.value)" />
           </div>
         </div>
       `;
@@ -1579,7 +1592,6 @@
   async function submitParsedItems() {
     const dateVal = document.getElementById('parsedDate').value || getTodayString();
     const payloadItems = parsedItemsState
-      .filter(it => Number(it.amount) > 0)
       .map((it, idx) => {
         const directShopEl = document.getElementById(`parsedShopInput_${idx}`);
         const selectShopEl = document.getElementById(`parsedShopSelect_${idx}`);
@@ -1588,25 +1600,32 @@
           || (it.shop || '').trim()
           || 'その他';
 
+        const goodsEl = document.getElementById(`parsedGoodsInput_${idx}`);
+        const resolvedGoods = goodsEl ? goodsEl.value.trim() : (it.goods || '').trim();
+
         const resolvedPay = resolvePaymentValue(`parsedPayInput_${idx}`, `parsedPaySelect_${idx}`, it.payment);
 
-        registerShopPersistently(resolvedShop);
+        const amountEl = document.getElementById(`parsedAmountInput_${idx}`);
+        const resolvedAmount = amountEl ? parseAmountValue(amountEl.value) : parseAmountValue(it.amount);
 
         return {
           date: dateVal,
           major: it.major,
           minor: it.minor,
           shop: resolvedShop,
-          goods: (it.goods || '').trim(),
+          goods: resolvedGoods,
           payment: resolvedPay,
-          amount: Number(it.amount)
+          amount: resolvedAmount
         };
-      });
+      })
+      .filter(it => it.amount > 0);
 
     if (payloadItems.length === 0) {
       alert('金額が0円より大きい明細を入力してください');
       return;
     }
+
+    payloadItems.forEach(it => registerShopPersistently(it.shop));
 
     const targetYm = dateVal.replace(/-/g, '').slice(0, 6);
     document.getElementById('parsedResultCard').classList.add('hidden');
@@ -1627,7 +1646,7 @@
     const shop = directShop || selectedShop || 'その他';
     const goods = document.getElementById('manualGoods').value.trim();
     const payment = resolvePaymentValue('manualPayment', 'manualPaySelect', '');
-    const amount = Number(document.getElementById('manualAmount').value);
+    const amount = parseAmountValue(document.getElementById('manualAmount').value);
 
     if (!amount || amount <= 0) {
       alert('支払金額を入力してください');
@@ -1688,7 +1707,7 @@
     items.forEach(it => {
       const itemYm = it.date.replace(/-/g, '').slice(0, 6);
       if (itemYm === activeHistoryYm) {
-        currentMonthTotal += Number(it.amount) || 0;
+        currentMonthTotal += parseAmountValue(it.amount);
         currentHistoryItems.unshift({
           ym: itemYm,
           rowIndex: -1,
@@ -1699,7 +1718,7 @@
           shop: it.shop,
           goods: it.goods || '',
           payment: it.payment || '',
-          amount: Number(it.amount) || 0
+          amount: parseAmountValue(it.amount)
         });
       }
     });
@@ -1748,7 +1767,7 @@
           <div class="h-shop">${escapeHtml(it.shop)} ${it.pending ? '<span style="font-size:10.5px;color:var(--subtext);">（反映中...）</span>' : ''}</div>
           ${it.goods ? `<div class="h-goods">🛒 ${escapeHtml(it.goods)}</div>` : ''}
         </div>
-        <div class="h-amount">¥${Number(it.amount).toLocaleString()}</div>
+        <div class="h-amount">¥${parseAmountValue(it.amount).toLocaleString()}</div>
       </div>
     `).join('');
   }
@@ -1805,7 +1824,7 @@
     document.getElementById('editPaySelect').value = inPayList ? payVal : '';
     document.getElementById('editPayment').value = inPayList ? '' : payVal;
 
-    document.getElementById('editAmount').value = item.amount;
+    document.getElementById('editAmount').value = parseAmountValue(item.amount);
     document.getElementById('editModal').classList.add('show');
   }
 
@@ -1820,6 +1839,12 @@
     const selectedShop = document.getElementById('editShopSelect').value.trim();
     const shop = directShop || selectedShop || 'その他';
     const payment = resolvePaymentValue('editPayment', 'editPaySelect', '');
+    const amount = parseAmountValue(document.getElementById('editAmount').value);
+
+    if (amount <= 0) {
+      alert('金額が0円より大きい数値を入力してください');
+      return;
+    }
 
     registerShopPersistently(shop);
 
@@ -1830,7 +1855,7 @@
       shop: shop,
       goods: document.getElementById('editGoods').value.trim(),
       payment: payment,
-      amount: Number(document.getElementById('editAmount').value)
+      amount: amount
     };
 
     closeEditModal();
@@ -1839,11 +1864,10 @@
 
     const targetIdx = currentHistoryItems.findIndex(it => it.ym === ym && it.rowIndex === rowIndex);
     if (targetIdx !== -1) {
-      const oldAmt = Number(currentHistoryItems[targetIdx].amount) || 0;
-      const newAmt = Number(item.amount) || 0;
+      const oldAmt = parseAmountValue(currentHistoryItems[targetIdx].amount);
       currentHistoryItems[targetIdx] = { ...currentHistoryItems[targetIdx], ...item };
       if (ym === activeHistoryYm) {
-        currentMonthTotal += (newAmt - oldAmt);
+        currentMonthTotal += (amount - oldAmt);
       }
       renderHistoryUI();
       refreshShopControls();
