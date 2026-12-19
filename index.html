@@ -952,7 +952,6 @@
       countBadge.textContent = `全 ${recentCache.length} 件`;
       countBadge.style.display = 'inline-block';
 
-      // 元のインデックスを保持したまま並び替え
       const indexed = recentCache.map((item, idx) => ({ item, idx }));
       if (historySortMode === "date") {
         indexed.sort((a, b) => {
