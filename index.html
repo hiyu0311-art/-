@@ -251,8 +251,14 @@
       align-items: center;
       margin-bottom: 9px;
       gap: 6px;
+      flex-wrap: wrap;
     }
-    .receipt-title { font-size: 13px; font-weight: bold; color: var(--ai); }
+    .receipt-title { font-size: 12.5px; font-weight: bold; color: var(--ai); }
+    .receipt-toggles {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
     .auto-toggle {
       display: inline-flex;
       align-items: center;
@@ -260,13 +266,23 @@
       background: #ffffff;
       border: 1px solid #34a853;
       border-radius: 14px;
-      padding: 4px 10px;
-      font-size: 11.5px;
+      padding: 4px 8px;
+      font-size: 11px;
       font-weight: bold;
       color: var(--ai);
       cursor: pointer;
+      white-space: nowrap;
     }
     .auto-toggle input { margin: 0; accent-color: #137333; }
+    .auto-toggle.exclusion-toggle {
+      border-color: #e37400;
+      color: #b06000;
+    }
+    .auto-toggle.exclusion-toggle input { accent-color: #e37400; }
+    .auto-toggle.exclusion-toggle.active {
+      background: #fef7e0;
+      border-width: 1.5px;
+    }
     .receipt-btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .file-label-btn {
       position: relative;
@@ -473,10 +489,16 @@
       <div class="receipt-area" id="receiptBox">
         <div class="receipt-top-row">
           <div class="receipt-title" id="receiptStatusText">🧾 レシート撮影（3枚まで）</div>
-          <label class="auto-toggle">
-            <input type="checkbox" id="autoRegisterCheck" checked>
-            即自動登録
-          </label>
+          <div class="receipt-toggles">
+            <label class="auto-toggle exclusion-toggle" id="exclusionToggleLabel">
+              <input type="checkbox" id="exclusionCheck" onchange="updateExclusionStyle()">
+              ✕除外あり
+            </label>
+            <label class="auto-toggle">
+              <input type="checkbox" id="autoRegisterCheck" checked>
+              即自動登録
+            </label>
+          </div>
         </div>
         <div class="receipt-btn-group">
           <label class="file-label-btn" onclick="warmupGas()">
@@ -594,6 +616,11 @@
     let selectedHistoryYm = "";
     let defaultPayer = "英之";
     let lastWarmupTime = 0;
+
+    function updateExclusionStyle() {
+      const checked = document.getElementById('exclusionCheck').checked;
+      document.getElementById('exclusionToggleLabel').classList.toggle('active', checked);
+    }
 
     function warmupGas() {
       const now = Date.now();
@@ -766,6 +793,7 @@
       if (!file) return;
 
       const isAuto = document.getElementById('autoRegisterCheck').checked;
+      const useExclusion = document.getElementById('exclusionCheck').checked;
       const payer = document.getElementById('payer').value;
       const shareMode = document.getElementById('shareMode').value;
       const fallbackDate = document.getElementById('date').value;
@@ -775,13 +803,16 @@
       const preview = document.getElementById('receiptPreview');
 
       box.classList.add('loading');
-      statusText.textContent = isAuto ? '⚡ 解析＆登録中...' : '⚡ 解析中...';
+      statusText.textContent = useExclusion
+        ? (isAuto ? '🔍 高精度解析＆登録中...' : '🔍 高精度解析中...')
+        : (isAuto ? '⚡ 高速解析＆登録中...' : '⚡ 高速解析中...');
 
       const objectUrl = URL.createObjectURL(file);
       const img = new Image();
       img.onload = async function() {
-        // 二重線がつぶれないように解像度と画質を引き上げ
-        const maxDim = 1280;
+        // 除外チェックOFF=軽量高速(960/0.70)、ON=高画質(1080/0.78)
+        const maxDim = useExclusion ? 1080 : 960;
+        const quality = useExclusion ? 0.78 : 0.70;
         let width = img.width;
         let height = img.height;
         if (width > maxDim || height > maxDim) {
@@ -800,7 +831,7 @@
         ctx.drawImage(img, 0, 0, width, height);
         URL.revokeObjectURL(objectUrl);
 
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
         preview.src = dataUrl;
         preview.style.display = 'block';
 
@@ -814,7 +845,8 @@
               mimeType: "image/jpeg",
               payer: payer,
               shareMode: shareMode,
-              fallbackDate: fallbackDate
+              fallbackDate: fallbackDate,
+              useExclusion: useExclusion
             });
             const res = json.data;
             if (res.registeredItems && res.registeredItems.length > 0) {
@@ -828,17 +860,23 @@
             const totalAmount = res.registeredItems.reduce((sum, x) => sum + (Number(x.amount) || 0), 0);
             statusText.textContent = `✅ ${res.registeredCount}件完了（計¥${totalAmount.toLocaleString()}）`;
             setShareMode('half');
+            // 登録後に除外チェックを自動でOFFに戻す
+            document.getElementById('exclusionCheck').checked = false;
+            updateExclusionStyle();
             showToast(`${res.registeredCount}件を自動登録しました！`);
           } else {
             const json = await callGasPost({
               action: "analyzeReceipt",
               base64Data: base64Data,
               mimeType: "image/jpeg",
-              fallbackDate: fallbackDate
+              fallbackDate: fallbackDate,
+              useExclusion: useExclusion
             });
             if (json.items && json.items.length > 0) {
               applySingleReceipt(json.items[0]);
               statusText.textContent = `✅ 読取完了（確認して登録）`;
+              document.getElementById('exclusionCheck').checked = false;
+              updateExclusionStyle();
               showToast('フォームに入力しました');
             }
           }
